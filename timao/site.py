@@ -3,6 +3,7 @@ import hashlib
 from datetime import datetime, timedelta, timezone
 from html import escape
 
+from .campo import desenhar as desenhar_campo
 from .sinopse import juntar_pontos
 
 BRASILIA = timezone(timedelta(hours=-3))
@@ -112,9 +113,12 @@ class Pagina:
         blocos = ""
         if m.escalacao:
             rotulo, time, veiculo = m.escalacao
-            setores = "".join(f"<p>{escape(setor.strip())}</p>" for setor in time.rstrip(".").split(";"))
-            blocos += (f'<section class="escalacao"><p class="fontes-rotulo">{escape(rotulo)}</p>{setores}'
-                       f'<p class="aviso">Escalação publicada por {escape(self.veiculos[veiculo]["nome"])}.</p></section>')
+            campo = desenhar_campo(time.rstrip("."))
+            # sem formato seguro para posicionar, fica a lista em texto
+            corpo = campo or "".join(f"<p class=setor>{escape(s.strip())}</p>" for s in time.rstrip(".").split(";"))
+            posicoes = " Posições aproximadas, pela ordem do texto." if campo else ""
+            blocos += (f'<section class="escalacao"><p class="fontes-rotulo">{escape(rotulo)}</p>{corpo}'
+                       f'<p class="aviso">Escalação publicada por {escape(self.veiculos[veiculo]["nome"])}.{posicoes}</p></section>')
         # a escalação já copiada da matéria vale mais que uma lista de escalados feita pela IA
         if m.lista_ia and not (m.escalacao and "escala" in m.lista_ia[0].lower()):
             rotulo, itens = m.lista_ia

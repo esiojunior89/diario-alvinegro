@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from timao import coletor, datas, dedup, edicao, escalacao, facetas, juiz_ia, saude, sinopse, site
+from timao import campo, coletor, datas, dedup, edicao, escalacao, facetas, juiz_ia, saude, sinopse, site
 from timao.bloqueio import Bloqueio
 from timao.modelo import Noticia
 
@@ -585,6 +585,26 @@ class Escalacao(unittest.TestCase):
         relacionados = ("Os relacionados são Hugo, Kauê, Felipe, Matheus, André, Breno, Raniele, Garro, "
                         "Kaio, Yuri, Memphis, Vitinho e Talles.")
         self.assertIsNone(escalacao.achar_escalacao(relacionados))
+
+    def test_campinho_poe_cada_um_do_lado_certo(self):
+        lugares = {nome: (x, y) for nome, _, x, y in campo.posicoes(campo.montar(self.time))}
+        self.assertEqual(len(lugares), 11)
+        self.assertGreater(lugares["Matheuzinho"][0], 80, "lateral-direito à direita")
+        self.assertLess(lugares["Fabrizio Angileri"][0], 20, "lateral-esquerdo à esquerda")
+        self.assertGreater(lugares["Kaio César"][0], lugares["Matheus Bidu"][0])
+        self.assertGreater(lugares["Hugo Souza"][1], lugares["Gustavo Henrique"][1])
+        self.assertGreater(lugares["Breno Bidon"][1], lugares["Yuri Alberto"][1])
+
+    def test_campinho_mantem_as_alternativas_como_na_fonte(self):
+        html = campo.desenhar(self.time)
+        self.assertIn("<b>Yuri Alberto</b><small>(Memphis Depay)</small>", html)
+        self.assertIn("<b>André Ramalho</b><small>(João Pedro Tchoca)</small>", html)
+
+    def test_campinho_com_cinco_linhas_e_recusa_do_que_nao_fecha_onze(self):
+        cinco = "Hugo; A, B, C e D; E e F; G, H e I; J"
+        self.assertEqual(len(campo.posicoes(campo.montar(cinco))), 11)
+        self.assertIsNone(campo.montar("Hugo; A, B e C; D e E"))
+        self.assertEqual(campo.desenhar("texto qualquer"), "")
 
     def test_modal_mostra_todos_os_jogadores(self):
         grupos, _ = dedup.agrupar([n("ge", "Escalação do Corinthians: Seedorf faz mistério")], VEICULOS)

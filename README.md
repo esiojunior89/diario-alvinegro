@@ -36,6 +36,10 @@ Os pontos principais têm dois níveis:
   `pip install anthropic==2.14.0`. **Testado sem a API real.** O modelo pode ser trocado em
   `TIMAO_IA_RESUMO`. `--ia` (usado na publicação) liga também o juiz de repetidas, no Haiku 5.5, sem cota diária.
 
+**Campinho:** a escalação é desenhada num campo (`timao/campo.py`, sem IA). As posições são
+aproximadas: seguem os setores separados por `;` e a ordem direita-esquerda do texto. Se não der
+para posicionar os 11, aparece a lista em texto.
+
 **Listas completas:** em matéria de escalação, os 11 nomes são copiados da reportagem (sem IA e sem
 limite de caracteres, `timao/escalacao.py`). Outras listas prometidas no título (relacionados,
 desfalques, pendurados) vêm da IA num campo à parte; todos os itens precisam estar na matéria, mas
