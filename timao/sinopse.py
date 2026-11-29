@@ -378,6 +378,15 @@ def por_que_sem_resumo(materias, cache):
     return ", ".join(f"{motivo}: {total}" for motivo, total in contagem.most_common())
 
 
+def diagnostico(url):
+    """O que o servidor da publicação recebe desta página (para o registro)."""
+    try:
+        dados = baixar(url, 15)
+    except Exception as erro:
+        return f"não abriu: {type(erro).__name__}: {erro}"[:120]
+    return f"{len(dados)} bytes, {len(extrair_texto(dados[:900_000].decode('utf-8', 'replace')))} caracteres de texto"
+
+
 def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_NOVAS_POR_RODADA,
                  dia=None):
     """Completa `cache` {url: {"resumo": [...]} ou {"tentativas": n}}. Retorna um aviso ('' se tudo certo).
