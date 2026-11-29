@@ -6,7 +6,7 @@
 
   "_assuntos_bloqueados": "Termos do rival. O dia a dia dele fica fora; o clássico e notícias do Corinthians que só o citam aparecem.",
   "_resumos_bloqueados": "Resumo por IA com erro: cole aqui o link da matéria para tirá-lo do ar.",
-  "resumos_bloqueados": ["https://centraldotimao.com.br/noticias/chapa-ligada-as-torcidas-organizadas-do-corinthians-celebra-primeira-eleicao-para-o-conselho-deliberativo/"],
+  "resumos_bloqueados": ["https://www.lance.com.br/corinthians/para-fugir-da-degola-seedorf-escala-corinthians-para-enfrentar-o-gremio.html", "https://centraldotimao.com.br/noticias/chapa-ligada-as-torcidas-organizadas-do-corinthians-celebra-primeira-eleicao-para-o-conselho-deliberativo/"],
 
   "assuntos_bloqueados": ["Palmeiras", "palmeirense", "palmeirenses", "Verdão", "alviverde", "alviverdes", "porco", "porcos", "Allianz Parque", "Nubank Parque", "Leila", "Leila Pereira", "Abel Ferreira", "Crefisa", "dérbi", "dérbis", "derby"],
 
