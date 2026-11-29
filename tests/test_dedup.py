@@ -476,6 +476,18 @@ class Sinopse(unittest.TestCase):
         self.assertNotIn("DETALHE-DELICADO", pagina)
         self.assertIn("apenas o título e as fontes", pagina)
 
+    def test_resumo_que_fala_do_proprio_texto_e_rejeitado_e_refeito(self):
+        for frase in ("O título promete mostrar o confronto.", "A reportagem trata das chapas eleitas.",
+                      "Matéria traz como o rival chega."):
+            self.assertIsNone(sinopse.validar({**self.bom, "principal": frase}, self.texto), frase)
+        [materia] = self.materias("Corinthians anuncia reforço")
+        cache = {materia.principal.url: {"v": sinopse.VERSAO,
+                                         "resumo": ["A reportagem trata do reforço.", "Texto.", ""]}}
+        self.assertEqual(sinopse.resumo_salvo(cache, materia.principal.url), ())
+        cliente, chamadas = self.cliente(self.bom)
+        self.gerar([materia], cache, cliente)
+        self.assertEqual(len(chamadas), 1)
+
     def test_resumo_de_regras_antigas_e_refeito(self):
         cliente, chamadas = self.cliente(self.bom)
         [materia] = self.materias("Corinthians anuncia reforço")
