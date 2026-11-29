@@ -1,0 +1,471 @@
+"""Casos reais (coletados em 29/11/2026). Rode com:  python -m unittest discover -s tests"""
+import hashlib
+import json
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+
+from timao import coletor, datas, dedup, edicao, facetas, juiz_ia, saude, sinopse, site
+from timao.bloqueio import Bloqueio
+from timao.modelo import Noticia
+
+CONFIG = json.loads((Path(__file__).parents[1] / "config" / "fontes.json").read_text(encoding="utf-8"))
+VEICULOS = CONFIG["veiculos"]
+AGORA = 1_796_000_000.0
+
+
+def n(veiculo, titulo, horas=0, resumo="", url=None):
+    return Noticia(titulo=titulo, veiculo=veiculo, publicado=AGORA - horas * 3600, resumo=resumo,
+                   url=url or f"https://{VEICULOS[veiculo]['dominios'][0]}/"
+                          + hashlib.sha1(f"{titulo}{horas}".encode()).hexdigest())
+
+
+class Base(unittest.TestCase):
+    def juntam(self, *noticias):
+        grupos, _ = dedup.agrupar(list(noticias), VEICULOS)
+        self.assertEqual(len(grupos), 1, [[a.noticia.titulo for a, _ in g.membros] for g in grupos])
+        return grupos[0]
+
+    def separam(self, *noticias):
+        grupos, _ = dedup.agrupar(list(noticias), VEICULOS)
+        self.assertEqual(len(grupos), len(noticias),
+                         [[a.noticia.titulo for a, _ in g.membros] for g in grupos])
+
+
+class Juncoes(Base):
+    def test_mesmo_link_com_rastreio(self):
+        self.juntam(n("ge", "Título um", url="https://www.ge.globo.com/a/b?utm_source=x"),
+                    n("ge", "Título bem diferente", url="https://ge.globo.com/a/b/"))
+
+    def test_eleicao_com_redacoes_diferentes(self):
+        grupo = self.juntam(
+            n("terra", "Sérgio Janikian é eleito o novo presidente do Corinthians"),
+            n("ge", "Sergio Janikian é eleito novo presidente do Corinthians"),
+            n("lance", "Candidato 'barrado' pela Justiça, Sergio Janikian é eleito novo presidente do Corinthians até 2029"),
+            n("corinthians", "Corinthians Informa: Sérgio Janikian é o novo presidente do próximo triênio (2027-29)"),
+            n("espn", "Sergio Janikian vence eleição e é o novo presidente do Corinthians"))
+        self.assertEqual(grupo.principal.noticia.veiculo, "ge", "a fonte de maior reputação lidera")
+
+    def test_guia_do_mesmo_jogo(self):
+        self.juntam(n("ge", "Corinthians x Grêmio: onde assistir ao vivo, horário e escalações"),
+                    n("lance", "Como assistir Grêmio x Corinthians no Prime Vídeo?"),
+                    n("cnnbrasil", "Jogo do Corinthians hoje pelo Brasileirão: que horas começa e onde assistir"),
+                    n("metropoles", "Corinthians x Grêmio: onde assistir ao duelo direto contra o rebaixamento"))
+
+    def test_provavel_escalacao(self):
+        self.juntam(n("ge", "Escalação do Corinthians: Seedorf faz mistério, mas terá força máxima para enfrentar o Grêmio"),
+                    n("gazetaesportiva", "Corinthians encerra preparação para enfrentar o Grêmio; veja provável escalação"),
+                    n("terra", "Seedorf prepara Corinthians contra o Grêmio; veja provável escalação"))
+
+
+class MesmaPauta(Base):
+    """Caso real: duas prévias da mesma final, do mesmo veículo, com títulos diferentes."""
+
+    def previas(self, foto_b="https://c.com/up/Captura-092849-300x238.png"):
+        a = n("centraldotimao", "Pellegrin confia em virada do Corinthians na final do Paulistão Sub-20", horas=1,
+              resumo="O Corinthians enfrenta o Palmeiras nesta segunda-feira (30), às 20h, na Arena Barueri, "
+                     "pelo jogo de volta da final do Campeonato Paulista Sub-20. Após perder a primeira partida "
+                     "por 3×1, na Neo Química Arena, o Timão precisa vencer por três gols de diferença para "
+                     "conquistar o título no tempo normal. Uma vitória por dois")
+        b = n("centraldotimao", "Corinthians tenta voltar a vencer rival para conquistar Paulistão Sub-20", horas=4,
+              resumo="O Corinthians entra em campo na noite de segunda-feira (30), contra o Palmeiras, pelo "
+                     "jogo de volta da final do Campeonato Paulista Sub-20. O jogo acontece às 20h (de "
+                     "Brasília), na Arena Barueri. Na partida de ida, o Timãozinho foi derrotado por 3×1 na "
+                     "Neo Química Arena. Para sair com o título no tempo regulamentar, …")
+        a.imagem, b.imagem = "https://c.com/up/Captura-092849-1-300x238.png", foto_b
+        return a, b
+
+    def test_juntam_e_o_segundo_titulo_fica_visivel(self):
+        grupo = self.juntam(*self.previas())
+        [materia] = edicao.montar_edicao([grupo], VEICULOS, AGORA, 48)
+        self.assertEqual(len(materia.adicionais), 1)
+        self.assertNotEqual(materia.adicionais[0].titulo, materia.principal.titulo)
+
+    def test_sem_a_mesma_foto_continuam_separadas(self):
+        self.separam(*self.previas(foto_b="https://c.com/up/outra-foto.png"))
+
+    def test_mesma_foto_de_arquivo_nao_junta_assuntos_diferentes(self):
+        a = n("ge", "Corinthians renova com atacante até 2029", resumo="Contrato foi assinado nesta tarde.")
+        b = n("ge", "Corinthians abre venda de ingressos para domingo", resumo="Sócios têm prioridade na compra.")
+        a.imagem = b.imagem = "https://s.com/arquivo/arena.jpg"
+        self.separam(a, b)
+
+
+class Vetos(Base):
+    def test_masculino_e_feminino(self):
+        self.separam(n("ge", "Corinthians x São Bento: onde assistir e horário"),
+                     n("meutimao", "Saiba onde assistir Corinthians x São Bento pela Copa Paulista Feminina"))
+
+    def test_adversarios_diferentes(self):
+        self.separam(n("ge", "Corinthians x Grêmio: onde assistir ao vivo, horário e escalações"),
+                     n("cnnbrasil", "Corinthians x Santos: onde assistir ao vivo, horário e escalações"))
+
+    def test_placares_diferentes(self):
+        self.separam(n("ge", "Corinthians vence o Santos por 2 a 0 na Neo Química Arena"),
+                     n("cnnbrasil", "Corinthians vence o Santos por 1 a 0 na Neo Química Arena"))
+
+    def test_escalacao_do_rival_nao_e_a_do_corinthians(self):
+        self.separam(n("gazetaesportiva", "Corinthians encerra preparação para enfrentar o Grêmio; veja provável escalação"),
+                     n("itatiaia", "Escalação do Grêmio: provável time contra Corinthians em 'decisão' pelo Brasileiro"))
+
+    def test_amistoso_da_selecao_nao_entra_no_guia_do_clube(self):
+        self.separam(n("ge", "Corinthians x São Bento pela Copa Paulista F: veja onde assistir e horário"),
+                     n("meutimao", "Saiba como assistir à dupla do Corinthians em amistoso da Seleção Brasileira Feminina"))
+
+    def test_repercussao_nao_e_o_anuncio(self):
+        self.separam(n("ge", "Sergio Janikian é eleito novo presidente do Corinthians"),
+                     n("jovempan", "‘Rebaixamento não passa pela minha cabeça’, diz presidente eleito do Corinthians"),
+                     n("cnnbrasil", "De dívidas a renovações: os desafios de Sergio Janikian na presidência do Corinthians"),
+                     n("band", "Quem é Sérgio Janikian? Veja promessas e polêmicas do presidente do Timão"))
+
+    def test_desdobramento_do_mesmo_veiculo_nao_some_em_qualquer_ordem(self):
+        for primeiro, segundo in (("a", "b"), ("b", "a")):  # o link desempata a ordem
+            grupos, _ = dedup.agrupar([
+                n("ge", "Sergio Janikian é eleito novo presidente do Corinthians"),
+                n("terra", "Sérgio Janikian é eleito o novo presidente do Corinthians",
+                  url=f"https://terra.com.br/{primeiro}"),
+                n("terra", "Sérgio Janikian faz seu primeiro discurso como presidente eleito do Corinthians",
+                  url=f"https://terra.com.br/{segundo}"),
+            ], VEICULOS)
+            tamanhos = sorted(len(g.membros) for g in grupos)
+            self.assertEqual(tamanhos, [1, 2], primeiro)
+
+    def test_janela_de_tempo(self):
+        self.separam(n("ge", "Corinthians x Grêmio: onde assistir"),
+                     n("cnnbrasil", "Corinthians x Grêmio: onde assistir", horas=72))
+
+
+class FiltroELeitura(unittest.TestCase):
+    def test_relevancia(self):
+        self.assertFalse(facetas.eh_relevante(n("cnnbrasil", "Neuer espera se aposentar no fim da temporada")))
+        self.assertFalse(facetas.eh_relevante(n("cnnbrasil", "Últimas Notícias de Corinthians")))
+        self.assertFalse(facetas.eh_relevante(n("placar", "Corinthian Casuals anuncia excursão")))
+        self.assertTrue(facetas.eh_relevante(n("cnnbrasil", "Corinthians anuncia reforço")))
+
+    def test_codificacao_com_um_byte_invalido_nao_corrompe_o_resto(self):
+        dados = "eleição, técnico, Grêmio".encode("utf-8") + b" \x81"
+        self.assertIn("eleição, técnico, Grêmio", coletor.decodificar(dados))
+        self.assertIn("eleição", coletor.decodificar("eleição".encode("latin-1")))
+
+    def test_data_em_portugues_e_link_da_folha(self):
+        feed = ("<rss><channel><item><title>Corinthians vence</title>"
+                "<link>https://redir.folha.com.br/x/*https://www1.folha.uol.com.br/a.shtml</link>"
+                "<pubDate>Dom, 29 Nov 2026 13:30:00 -0300</pubDate></item></channel></rss>").encode()
+        [item] = coletor.noticias_de_feed(feed, {"veiculo": "ge"})
+        self.assertEqual(item.url, "https://www1.folha.uol.com.br/a.shtml")
+
+    def test_dominio_mais_especifico_vence(self):
+        self.assertEqual(coletor.veiculo_por_url("https://cbn.globo.com", VEICULOS), "cbn")
+        self.assertIsNone(coletor.veiculo_por_url("https://fakege.globo.com.exemplo.net", VEICULOS))
+
+
+class SomenteGratuitos(unittest.TestCase):
+    def test_nenhum_veiculo_pago_esta_liberado_nem_tem_feed_ou_busca(self):
+        pagos = CONFIG["veiculos_pagos"]
+        self.assertFalse(pagos.keys() & VEICULOS.keys())
+        self.assertFalse({f["veiculo"] for f in CONFIG["feeds"]} - VEICULOS.keys())
+        for dados in pagos.values():
+            for dominio in dados["dominios"]:
+                self.assertTrue(coletor.eh_pago(f"https://{dominio}/materia", CONFIG))
+
+    def test_subdominio_pago_nao_se_disfarca_de_veiculo_gratuito(self):
+        liberado = {"veiculos": {**VEICULOS, "uol": {"dominios": ["uol.com.br"]}},
+                    "veiculos_pagos": {"folha": CONFIG["veiculos_pagos"]["folha"]}}
+        self.assertTrue(coletor.eh_pago("https://www1.folha.uol.com.br/a", liberado))
+        self.assertFalse(coletor.eh_pago("https://band.uol.com.br/a", CONFIG))
+
+
+class NoticiaVelha(unittest.TestCase):
+    """Caso real: matéria de anos atrás apareceu como publicada hoje."""
+
+    def verificar(self, noticia, pagina):
+        return datas.verificar([noticia], {}, AGORA, 48, consultar=lambda url: pagina)
+
+    def pagina(self, horas_atras):
+        quando = datetime.fromtimestamp(AGORA - horas_atras * 3600, timezone.utc).isoformat()
+        return datas.ler_pagina(f'<meta property="article:published_time" content="{quando}">')
+
+    def test_data_da_pagina_derruba_materia_redatada(self):
+        recentes, antigas = self.verificar(
+            n("gazetaesportiva", "Ramón reforça objetivo do Timão"), self.pagina(2 * 365 * 24))
+        self.assertEqual(recentes, [])
+        self.assertIn("a página informa", antigas[0][1])
+
+    def test_materia_nova_passa_e_ganha_imagem_e_resumo(self):
+        pagina = self.pagina(3)
+        pagina.update(imagem="https://img.exemplo.com/a.jpg", resumo="Resumo da página")
+        [item], _ = self.verificar(n("lance", "Corinthians treina", horas=3), pagina)
+        self.assertEqual((item.imagem, item.resumo), ("https://img.exemplo.com/a.jpg", "Resumo da página"))
+
+    def test_data_antiga_no_endereco(self):
+        for url in ("https://ge.globo.com/noticia/2024/11/29/x.ghtml", "https://site.com/2024/11/x"):
+            self.assertTrue(datas.data_no_endereco_e_antiga(url, AGORA), url)
+        hoje = datetime.fromtimestamp(AGORA, timezone.utc)
+        self.assertFalse(datas.data_no_endereco_e_antiga(f"https://s.com/{hoje:%Y/%m/%d}/x", AGORA))
+        self.assertFalse(datas.data_no_endereco_e_antiga("https://s.com/noticias/545012/titulo", AGORA))
+
+    def test_pagina_fora_do_ar_mantem_a_data_do_veiculo_mas_respeita_a_janela(self):
+        recentes, _ = self.verificar(n("ge", "Corinthians treina", horas=1), None)
+        self.assertEqual(len(recentes), 1)
+        recentes, _ = self.verificar(n("ge", "Corinthians treina", horas=72), None)
+        self.assertEqual(recentes, [])
+
+    def test_sitemap_de_noticias_usa_a_data_do_veiculo(self):
+        xml = ('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+               'xmlns:news="http://www.google.com/schemas/sitemap-news/0.9"><url><loc>https://www.lance.com.br/a</loc>'
+               '<news:news><news:publication_date>2026-11-29T10:00:00-03:00</news:publication_date>'
+               '<news:title>Corinthians vence</news:title></news:news></url>'
+               '<url><loc>https://www.lance.com.br/sem-data</loc></url></urlset>').encode()
+        [item] = coletor.noticias_de_sitemap(xml, {"veiculo": "lance"})
+        self.assertEqual((item.titulo, datetime.fromtimestamp(item.publicado, timezone.utc).hour),
+                         ("Corinthians vence", 13))
+
+    def test_google_news_nao_e_mais_usado(self):
+        self.assertNotIn("news.google.com", json.dumps(CONFIG))
+
+
+class AssuntoBloqueado(unittest.TestCase):
+    """Regra: o dia a dia do rival fica fora; o clássico e o que é do Corinthians aparecem."""
+    bloqueio = Bloqueio(CONFIG["assuntos_bloqueados"])
+
+    def limpar(self, *noticias):
+        grupos, _ = dedup.agrupar(list(noticias), VEICULOS)
+        liberados, _ = self.bloqueio.limpar(grupos)
+        return [a.noticia.titulo for g in liberados for a, _ in g.membros]
+
+    def test_dia_a_dia_do_rival_fica_fora_mesmo_citando_o_corinthians(self):
+        for titulo in (
+            "Sosa herói, charuto e 'Corinthians vai jogar a Série B': como foi a festa insana do Palmeiras após título da Libertadores",
+            "'Arerê, o Corinthians vai jogar a Série B': Torcida do Palmeiras provoca rival durante comemoração do título da Libertadores",
+            "Festa do tetra do Palmeiras vara a madrugada e provoca o Corinthians",
+            "OPINIÃO: Palmeiras celebra sua grandeza, Corinthians e São Paulo 'festejam' mediocridade",
+            "Gómez diz que Estudiantes não é só bola parada e liga alerta no Palmeiras: 'É o time que eliminou Corinthians e Flamengo'",
+            "Leila Pereira coloca Corinthians e São Paulo como rivais e descarta Flamengo",
+            "Leila lamenta crise de Corinthians e São Paulo e cutuca: \"Flamengo não é rival do Palmeiras\"",
+            "Leila oferece ajuda ao Vasco e diz: 'Não quero o Corinthians quebrado'",
+            "Após votar no Corinthians, sócio celebra título do Palmeiras e viraliza",
+            "Palmeiras anuncia reforço para 2027",
+            "Ex-Palmeiras acerta com clube da Europa",
+        ):
+            self.assertEqual(self.limpar(n("espn", titulo)), [], titulo)
+
+    def test_classico_aparece(self):
+        for titulo in (
+            "Corinthians x Palmeiras: onde assistir ao vivo, horário e escalações",
+            "Palmeiras x Corinthians: prováveis escalações",
+            "Corinthians vence o Palmeiras por 2 a 1 na Neo Química Arena",
+            "Palmeiras empata com o Corinthians no fim",
+            "Corinthians e Palmeiras se enfrentam na final do Paulista Sub-20",
+            "Timão vai com mudanças para Derby de sábado",
+            "Ingressos para o dérbi começam a ser vendidos",
+        ):
+            self.assertEqual(self.limpar(n("ge", titulo)), [titulo])
+
+    def test_noticia_do_corinthians_que_so_cita_o_rival_aparece(self):
+        for titulo, resumo in (
+            ("Corinthians anuncia Lucas Macorin, ex-Palmeiras, como técnico do feminino", ""),
+            ("Corinthians faz proposta por atacante do Palmeiras", ""),
+            ("Pellegrin confia em virada do Corinthians na final do Paulistão Sub-20", "O rival é o Palmeiras."),
+            ("São Paulo não disputará novo campeonato; Corinthians, Palmeiras e Santos estão dentro", ""),
+            ("Final do Sub-20 tem ingressos esgotados", "Corinthians x Palmeiras decidem o título."),
+        ):
+            self.assertEqual(self.limpar(n("ge", titulo, resumo=resumo)), [titulo])
+
+    def test_manchete_neutra_sobre_o_rival_fica_fora(self):
+        self.assertEqual(self.limpar(
+            n("lance", "Festa invade a madrugada", resumo="Elenco do Palmeiras desfila pela cidade."),
+            n("placar", "Veja as fotos da comemoração", url="https://placar.com.br/festa-do-palmeiras")), [])
+
+    def test_versao_disfarcada_da_mesma_historia_cai_junto(self):
+        self.assertEqual(self.limpar(
+            n("espn", "Festa do título tem Sosa herói, charuto e provocação do Palmeiras"),
+            n("terra", "Festa do título tem Sosa herói, charuto e provocação")), [])
+
+    def test_fotos(self):
+        self.assertTrue(self.bloqueio.foto_proibida("https://img.exemplo.com/festa-palmeiras.jpg"))
+        self.assertFalse(self.bloqueio.foto_proibida("https://img.exemplo.com/corinthians-x-palmeiras.jpg"))
+
+
+class Pagina(unittest.TestCase):
+    def test_fonte_adicional_aparece_com_icone_e_titulo_sem_injecao(self):
+        noticias = [n("ge", "Sergio Janikian é eleito novo presidente do Corinthians"),
+                    n("cnnbrasil", "Sergio Janikian é eleito presidente do Corinthians <script>x</script>")]
+        grupos, _ = dedup.agrupar(noticias, VEICULOS)
+        materias = edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
+        pagina = site.Pagina(CONFIG, materias, {"cnnbrasil"}, AGORA).html()
+        self.assertEqual(pagina.count('<article class="materia'), 1)
+        self.assertNotIn("Também em", pagina)
+        self.assertIn('src="icones/cnnbrasil.png"', pagina)
+        self.assertNotIn("<script>x", pagina)
+
+
+class Leitor(unittest.TestCase):
+    def pagina(self):
+        longo = "Primeira frase da reportagem. " + "palavra " * 200 + "FIM-DO-TEXTO"
+        grupos, _ = dedup.agrupar([
+            n("ge", "Corinthians anuncia reforço para a temporada", resumo=longo),
+            n("terra", "Corinthians anuncia reforço para a próxima temporada")], VEICULOS)
+        materias = edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
+        return site.Pagina(CONFIG, materias, set(), AGORA).html(), materias[0]
+
+    def test_titulo_abre_o_leitor_e_continua_apontando_para_o_original(self):
+        pagina, materia = self.pagina()
+        ident = site.identificador(materia)
+        self.assertIn(f'data-ler="{ident}"', pagina)
+        self.assertIn(f'<template id="texto-{ident}">', pagina)
+        self.assertIn(f'href="{materia.principal.url}"', pagina)
+        self.assertIn('src="leitor.js"', pagina)
+
+    def test_fontes_so_no_modal_e_nunca_o_texto_inteiro(self):
+        pagina, materia = self.pagina()
+        capa, modal = pagina[:pagina.index("<template")], pagina[pagina.index("<template"):]
+        self.assertNotIn("Também em", capa)
+        self.assertNotIn(materia.adicionais[0].url, capa)
+        self.assertNotIn("FIM-DO-TEXTO", modal)
+        self.assertIn("Fontes (2)", modal)
+        self.assertIn("Ler a reportagem completa em ge", modal)
+        for outra in materia.adicionais:
+            self.assertIn(outra.url, modal)
+
+
+class Sinopse(unittest.TestCase):
+    reportagem = "\n".join([
+        "O Corinthians confirmou nesta tarde a contratação do atacante para as próximas três temporadas.",
+        "O vínculo vale até dezembro de 2029 e foi assinado no centro de treinamento Joaquim Grava.",
+        "PUBLICIDADE: siga o canal do portal e receba as notícias no seu celular todos os dias.",
+        "O atacante disputou quarenta partidas na última temporada e marcou dezessete gols pelo antigo clube.",
+        "A diretoria vai pagar a negociação em quatro parcelas anuais, segundo apurou a reportagem.",
+    ] + [f"Parágrafo {i} com detalhes variados sobre a rotina de treinos e o calendário do elenco." for i in range(20)])
+
+    def test_frases_chave_respeitam_limite_ordem_e_ignoram_propaganda(self):
+        escolhidas = sinopse.frases_chave("Corinthians contrata atacante", "", self.reportagem)
+        self.assertTrue(1 <= len(escolhidas) <= sinopse.MAX_TRECHOS)
+        self.assertLessEqual(sum(map(len, escolhidas)), sinopse.LIMITE_DOS_TRECHOS)
+        self.assertNotIn("PUBLICIDADE", " ".join(escolhidas))
+        self.assertEqual(escolhidas, sorted(escolhidas, key=self.reportagem.index))
+        self.assertTrue(all(f in self.reportagem for f in escolhidas), "nada é reescrito")
+
+    def test_falas_soltas_dependentes_e_chamadas_ficam_de_fora(self):
+        paragrafo = ('O presidente falou sobre as contas do clube nesta segunda-feira. '
+                     '“A situação é delicada demais para todos. Vejo um ponto que é o pilar dos problemas. '
+                     'O clube precisa reorganizar as finanças com urgência”, declarou. '
+                     'Então viver com essa pressão faz parte do trabalho diário. '
+                     'A posse está marcada para o dia quatro de janeiro de 2027 . '
+                     'Derrota fora de casa complica a equipe no campeonato nacional')
+        self.assertEqual(sinopse.frases_soltas(paragrafo), [
+            "O presidente falou sobre as contas do clube nesta segunda-feira.",
+            "A posse está marcada para o dia quatro de janeiro de 2027."])
+
+    def test_materia_curta_nunca_passa_de_um_quarto(self):
+        curta = "\n".join(self.reportagem.split("\n")[:5])
+        escolhidas = sinopse.frases_chave("Corinthians contrata atacante", "", curta)
+        self.assertLessEqual(sum(map(len, escolhidas)), len(curta) * sinopse.FRACAO_MAXIMA)
+
+    def test_pontos_vem_de_varias_fontes_sem_repetir_e_com_credito(self):
+        abertura = "Sergio Janikian vence a eleição e vai comandar o clube no próximo triênio."
+        pontos = sinopse.pontos_dos_resumos([
+            n("ge", "Janikian é eleito", resumo=abertura),
+            n("terra", "Janikian é eleito", resumo=abertura + " O empresário superou quatro concorrentes na "
+              "votação realizada no Parque São Jorge. Veja mais fotos da festa dos apoiadores."),
+            n("lance", "Janikian é eleito", resumo="Entre as prioridades está renegociar a dívida acumulada "
+              "nos últimos anos. A posse deve acontecer nas próximas sema…")], abertura)
+        self.assertEqual([v for _, v in pontos], ["terra", "lance"])
+        self.assertIn("quatro concorrentes", pontos[0][0])
+
+    def cliente(self, pontos, stop_reason="end_turn"):
+        chamadas = []
+
+        def create(**kwargs):
+            chamadas.append(kwargs)
+            return SimpleNamespace(stop_reason=stop_reason, content=[
+                SimpleNamespace(type="text", text=json.dumps({"pontos": pontos}))])
+
+        return SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=create))), chamadas
+
+    def materia(self):
+        grupos, _ = dedup.agrupar([n("ge", "Corinthians anuncia reforço")], VEICULOS)
+        return edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)[0]
+
+    texto = ("O clube informou nesta tarde que o atacante assinou contrato válido por três temporadas "
+             "e já treina com o elenco principal no centro de treinamento. ") * 6
+
+    def test_ia_resume_uma_vez_e_barra_copia_da_fonte(self):
+        copia = " ".join(self.texto.split()[:16])
+        cliente, chamadas = self.cliente(["Atacante fechou por três anos.", copia])
+        materia, cache = self.materia(), {}
+        for _ in range(2):
+            self.assertEqual(sinopse.gerar_com_ia([materia], cache, cliente, ler=lambda url: self.texto), "")
+        self.assertEqual((len(chamadas), cache[materia.principal.url]), (1, ["Atacante fechou por três anos."]))
+
+    def test_pouco_material_nao_e_resumido_e_falha_nao_derruba(self):
+        cliente, chamadas = self.cliente(["x"])
+        sinopse.gerar_com_ia([self.materia()], {}, cliente, ler=lambda url: "curto")
+        self.assertEqual(chamadas, [])
+        aviso = sinopse.gerar_com_ia([self.materia()], {}, self.cliente([], "refusal")[0],
+                                     ler=lambda url: self.texto)
+        self.assertIn("interrompidas", aviso)
+
+
+class Publicacao(unittest.TestCase):
+    boas = [(f"fonte {i}", 10, "", 0.1) for i in range(10)]
+
+    def test_coleta_boa_e_aprovada(self):
+        self.assertEqual(saude.motivo_para_nao_publicar(self.boas, 80, {}), "")
+
+    def test_bloqueio_de_muitos_portais_impede_a_publicacao(self):
+        bloqueadas = self.boas[:5] + [("a", 0, "HTTPError: 403", 0.1)] * 3 + [("b", 0, "", 0.1)] * 2
+        self.assertIn("5 de 10", saude.motivo_para_nao_publicar(bloqueadas, 80, {}))
+
+    def test_edicao_quase_vazia_impede_a_publicacao(self):
+        self.assertIn("só 3", saude.motivo_para_nao_publicar(self.boas, 3, {}))
+
+
+class JuizIA(unittest.TestCase):
+    """A camada de IA com um cliente falso: nenhuma chamada real à API."""
+
+    def cliente(self, stop_reason="end_turn"):
+        chamadas = []
+
+        def create(**kwargs):
+            chamadas.append(kwargs)
+            pares = json.loads(kwargs["messages"][0]["content"])
+            texto = json.dumps({"vereditos": [{"par": p["par"], "mesma_historia": True} for p in pares]})
+            return SimpleNamespace(stop_reason=stop_reason,
+                                   content=[SimpleNamespace(type="text", text=texto)])
+
+        falso = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=create)))
+        return falso, chamadas
+
+    def noticias(self):
+        return [n("ge", "Veja os relacionados do Grêmio"),
+                n("terra", "Grêmio terá apenas um desfalque; confira a lista")]
+
+    def test_veredito_junta_e_fica_em_cache(self):
+        a, b = map(dedup.analisar, self.noticias())
+        cliente, chamadas = self.cliente()
+        cache = {}
+        vereditos, aviso = juiz_ia.julgar([(a, b)], cache, cliente)
+        juiz_ia.julgar([(a, b)], cache, cliente)
+        self.assertEqual((aviso, len(chamadas)), ("", 1))
+        grupos, _ = dedup.agrupar(self.noticias_de(a, b), VEICULOS, vereditos)
+        self.assertEqual(len(grupos), 1)
+
+    def noticias_de(self, a, b):
+        return [a.noticia, b.noticia]
+
+    def test_falha_da_ia_nao_derruba_o_site(self):
+        a, b = map(dedup.analisar, self.noticias())
+        vereditos, aviso = juiz_ia.julgar([(a, b)], {}, self.cliente("refusal")[0])
+        self.assertEqual(vereditos, {})
+        self.assertIn("falhou", aviso)
+
+    def test_ia_nao_passa_por_cima_de_veto(self):
+        x, y = n("ge", "Corinthians vence o Santos por 2 a 0"), n("cnnbrasil", "Corinthians vence o Santos por 1 a 0")
+        grupos, _ = dedup.agrupar([x, y], VEICULOS,
+                                  {frozenset((dedup.url_canonica(x.url), dedup.url_canonica(y.url))): True})
+        self.assertEqual(len(grupos), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

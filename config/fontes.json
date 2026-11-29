@@ -1,0 +1,61 @@
+{
+  "site": {"nome": "Diário Alvinegro", "lema": "Tudo sobre o Corinthians", "janela_horas": 48, "logo": "logo.png"},
+
+  "_regra": "Só entram veículos que NÃO cobram assinatura para ler notícias. Na dúvida, fica de fora.",
+  "_comentario": "reputacao (0-100) é um critério editorial: decide qual veículo vira a notícia principal. Veículos fora das duas listas são descartados e aparecem em data/relatorio.md.",
+
+  "_assuntos_bloqueados": "Termos do rival. O dia a dia dele fica fora; o clássico e notícias do Corinthians que só o citam aparecem.",
+  "assuntos_bloqueados": ["Palmeiras", "palmeirense", "palmeirenses", "Verdão", "alviverde", "alviverdes", "porco", "porcos", "Allianz Parque", "Nubank Parque", "Leila", "Leila Pereira", "Abel Ferreira", "Crefisa", "dérbi", "dérbis", "derby"],
+
+  "veiculos": {
+    "ge": {"nome": "ge", "reputacao": 98, "dominios": ["ge.globo.com", "globoesporte.globo.com"]},
+    "espn": {"nome": "ESPN", "reputacao": 91, "dominios": ["espn.com.br"]},
+    "corinthians": {"nome": "Corinthians (oficial)", "reputacao": 89, "dominios": ["corinthians.com.br"]},
+    "gazetaesportiva": {"nome": "Gazeta Esportiva", "reputacao": 87, "dominios": ["gazetaesportiva.com"]},
+    "lance": {"nome": "Lance!", "reputacao": 86, "dominios": ["lance.com.br"]},
+    "cnnbrasil": {"nome": "CNN Brasil", "reputacao": 85, "dominios": ["cnnbrasil.com.br"]},
+    "placar": {"nome": "Placar", "reputacao": 82, "dominios": ["placar.com.br"]},
+    "trivela": {"nome": "Trivela", "reputacao": 81, "dominios": ["trivela.com.br"]},
+    "cbn": {"nome": "CBN", "reputacao": 80, "dominios": ["cbn.globo.com"]},
+    "terra": {"nome": "Terra", "reputacao": 78, "dominios": ["terra.com.br"]},
+    "band": {"nome": "Band", "reputacao": 77, "dominios": ["band.com.br", "band.uol.com.br"]},
+    "itatiaia": {"nome": "Itatiaia", "reputacao": 76, "dominios": ["itatiaia.com.br"]},
+    "jovempan": {"nome": "Jovem Pan", "reputacao": 76, "dominios": ["jovempan.com.br"]},
+    "meutimao": {"nome": "Meu Timão", "reputacao": 75, "dominios": ["meutimao.com.br"]},
+    "exame": {"nome": "Exame", "reputacao": 74, "dominios": ["exame.com"]},
+    "metropoles": {"nome": "Metrópoles", "reputacao": 74, "dominios": ["metropoles.com"]},
+    "poder360": {"nome": "Poder360", "reputacao": 72, "dominios": ["poder360.com.br"]},
+    "goal": {"nome": "Goal", "reputacao": 70, "dominios": ["goal.com"]},
+    "centraldotimao": {"nome": "Central do Timão", "reputacao": 68, "dominios": ["centraldotimao.com.br"]}
+  },
+
+  "veiculos_pagos": {
+    "folha": {"nome": "Folha de S.Paulo", "reputacao_se_liberar": 95, "dominios": ["folha.uol.com.br"], "motivo": "assinatura; matérias testadas em 29/11/2026 declaram isAccessibleForFree=false"},
+    "estadao": {"nome": "Estadão", "reputacao_se_liberar": 94, "dominios": ["estadao.com.br"], "motivo": "jornal com assinatura e conteúdo restrito a assinantes"},
+    "oglobo": {"nome": "O Globo", "reputacao_se_liberar": 93, "dominios": ["oglobo.globo.com"], "motivo": "paywall com limite de matérias para não assinantes"},
+    "gzh": {"nome": "GZH", "reputacao_se_liberar": 82, "dominios": ["gauchazh.clicrbs.com.br"], "motivo": "conteúdo exclusivo para assinantes"},
+    "veja": {"nome": "Veja", "reputacao_se_liberar": 80, "dominios": ["veja.abril.com.br"], "motivo": "sistema de paywall ativo no site"},
+    "uol": {"nome": "UOL", "reputacao_se_liberar": 92, "dominios": ["uol.com.br"], "motivo": "dúvida: notícia testada é livre, mas há conteúdo e colunas exclusivos de assinantes"},
+    "cartacapital": {"nome": "CartaCapital", "reputacao_se_liberar": 70, "dominios": ["cartacapital.com.br"], "motivo": "matéria testada marcada como não gratuita"},
+    "correiodopovo": {"nome": "Correio do Povo", "reputacao_se_liberar": 72, "dominios": ["correiodopovo.com.br"], "motivo": "dúvida: site com marcas de paywall"}
+  },
+
+  "feeds": [
+    {"veiculo": "ge", "url": "https://pox.globo.com/rss/ge/futebol/times/corinthians/", "dedicado": true},
+    {"veiculo": "gazetaesportiva", "url": "https://www.gazetaesportiva.com/times/corinthians/feed/", "dedicado": true},
+    {"veiculo": "meutimao", "url": "https://www.meutimao.com.br/rss", "dedicado": true},
+    {"veiculo": "centraldotimao", "url": "https://www.centraldotimao.com.br/feed/", "dedicado": true},
+    {"veiculo": "metropoles", "url": "https://www.metropoles.com/esportes/feed"},
+    {"veiculo": "jovempan", "url": "https://jovempan.com.br/esportes/feed"},
+    {"veiculo": "trivela", "url": "https://trivela.com.br/feed/"},
+    {"veiculo": "placar", "url": "https://placar.com.br/feed/"},
+    {"veiculo": "espn", "url": "https://www.espn.com.br/rss", "fuso_real": "-0300"},
+    {"veiculo": "lance", "url": "https://www.lance.com.br/sitemap/news/today.xml", "tipo": "sitemap"},
+    {"veiculo": "cnnbrasil", "url": "https://admin.cnnbrasil.com.br/sitemap-news.xml", "tipo": "sitemap"},
+    {"veiculo": "band", "url": "https://www.band.com.br/sitemap-news.xml", "tipo": "sitemap"},
+    {"veiculo": "jovempan", "url": "https://jovempan.com.br/sitemap-news.xml", "tipo": "sitemap"},
+    {"veiculo": "metropoles", "url": "https://www.metropoles.com/sitemap/google-news.xml", "tipo": "sitemap"},
+    {"veiculo": "placar", "url": "https://placar.com.br/sitemap-news.xml", "tipo": "sitemap"},
+    {"veiculo": "trivela", "url": "https://trivela.com.br/news-sitemap.xml", "tipo": "sitemap"}
+  ]
+}

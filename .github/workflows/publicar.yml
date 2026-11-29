@@ -1,0 +1,68 @@
+name: Publicar o site
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # a cada 15 minutos, fora da hora cheia (horário de pico, em que o GitHub mais atrasa)
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:   # botão "Run workflow" na aba Actions
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:           # uma publicação por vez
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Testes
+        run: python -m unittest discover -s tests
+
+      # histórico das notícias e datas já conferidas, de uma execução para a outra
+      - name: Recuperar o histórico
+        uses: actions/cache/restore@v6
+        with:
+          path: data
+          key: historico-${{ github.run_id }}
+          restore-keys: historico-
+
+      # falha se a coleta vier ruim; nesse caso a última edição boa continua no ar
+      - name: Montar a edição
+        run: python run.py gerar --publicacao
+
+      - name: Guardar o histórico
+        uses: actions/cache/save@v6
+        with:
+          path: data
+          key: historico-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # mostra na página da execução quais portais responderam
+      - name: Saúde das fontes
+        if: always()
+        run: |
+          if [ -f data/saude.md ]; then cat data/saude.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+
+      - id: deploy
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,208 @@
+"""Gera a página no estilo de jornal."""
+import hashlib
+from datetime import datetime, timedelta, timezone
+from html import escape
+
+from .sinopse import juntar_pontos
+
+BRASILIA = timezone(timedelta(hours=-3))
+DIAS = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]
+MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
+         "agosto", "setembro", "outubro", "novembro", "dezembro"]
+EDITORIAS = [("futebol", "Futebol"), ("clube", "Clube & Política"), ("mercado", "Mercado"),
+             ("feminino", "Feminino"), ("base", "Base & Modalidades"), ("opiniao", "Opinião")]
+NOMES_EDITORIAS = dict(EDITORIAS)
+LIMITE_DA_ABERTURA = 320   # a reportagem completa pertence ao veículo de origem
+
+
+def identificador(m):
+    return hashlib.sha1(m.principal.url.encode()).hexdigest()[:12]
+
+
+def encurtar(texto, limite):
+    if len(texto) <= limite:
+        return texto
+    return texto[:limite].rsplit(" ", 1)[0].rstrip(" ,;:.–-") + "…"
+
+
+def quando(instante, agora):
+    minutos = int(max(agora - instante, 0) // 60)
+    if minutos < 60:
+        return f"há {max(minutos, 1)} min"
+    if minutos < 24 * 60:
+        return f"há {minutos // 60} h"
+    return datetime.fromtimestamp(instante, BRASILIA).strftime("%d/%m, %Hh%M")
+
+
+def logotipo(site):
+    """Arte do título; sem `logo` na configuração, o nome sai em texto."""
+    nome = escape(site["nome"])
+    if not site.get("logo"):
+        return nome
+    return f'<img src="{escape(site["logo"])}" alt="{nome}" width="1882" height="604">'
+
+
+class Pagina:
+    def __init__(self, config, materias, icones, agora, pode_mostrar=lambda texto: True):
+        self.pode_mostrar = pode_mostrar   # filtro de assuntos bloqueados
+        self.config, self.materias, self.icones, self.agora = config, materias, icones, agora
+        self.veiculos = config["veiculos"]
+
+    def link(self, url, dentro, extra=""):
+        return f'<a href="{escape(url)}" target="_blank" rel="noopener noreferrer"{extra}>{dentro}</a>'
+
+    def icone(self, chave):
+        nome = escape(self.veiculos[chave]["nome"])
+        if chave in self.icones:
+            return f'<img class="icone" src="icones/{escape(chave)}.png" alt="{nome}" title="{nome}" loading="lazy">'
+        return f'<span class="icone letra" role="img" aria-label="{nome}" title="{nome}">{nome[:1]}</span>'
+
+    def materia(self, m, estilo="media"):
+        """estilo: manchete | media | texto"""
+        n = m.principal
+        nivel = "h2" if estilo == "manchete" else "h3"
+        ler = f' data-ler="{identificador(m)}"'
+        titulo = self.link(n.url, f"<{nivel}>{escape(n.titulo)}</{nivel}>", ler)
+        figura = ""
+        if estilo != "texto" and m.imagem:
+            autor = m.credito_imagem or self.veiculos[n.veiculo]["nome"]
+            figura = (f'<figure>{self.link(n.url, f"""<img src="{escape(m.imagem)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('figure').remove()">""", " tabindex=-1" + ler)}'
+                      f'<figcaption class="credito">Foto: <span>{escape(autor)}</span></figcaption></figure>')
+        resumo = ""
+        if n.resumo and n.resumo.strip().lower() != n.titulo.strip().lower():
+            resumo = f'<p class="resumo">{escape(encurtar(n.resumo, 240 if estilo == "manchete" else 160))}</p>'
+        assinatura = (f'<p class="assinatura">{self.icone(n.veiculo)}<strong>{escape(self.veiculos[n.veiculo]["nome"])}</strong>'
+                      f"<span>{quando(n.publicado, self.agora)}</span></p>")
+        corpo = (titulo + resumo + assinatura + figura if estilo == "manchete"
+                 else figura + titulo + resumo + assinatura)
+        urgente = '<span class="urgente">Ao vivo</span>' if m.ao_vivo else ""
+        classes = f"materia {estilo}" + (" analitica" if m.analitica else "")
+        return (f'<article class="{classes}"><p class="rotulo">{urgente}{NOMES_EDITORIAS[m.editoria]}</p>'
+                f"{corpo}</article>")
+
+    def leitura(self, m):
+        """Página de leitura de uma matéria, com a nossa estética e o crédito à origem."""
+        n = m.principal
+        veiculo = escape(self.veiculos[n.veiculo]["nome"])
+        quando_saiu = datetime.fromtimestamp(n.publicado, BRASILIA).strftime("%d/%m, %Hh%M")
+        classes = "leitor-materia" + (" analitica" if m.analitica else "")
+        figura = ""
+        if m.imagem:
+            autor = escape(m.credito_imagem or self.veiculos[n.veiculo]["nome"])
+            figura = (f'<figure><img src="{escape(m.imagem)}" alt="" referrerpolicy="no-referrer" '
+                      f"""onerror="this.closest('figure').remove()">"""
+                      f'<figcaption class="credito">Foto: <span>{autor}</span></figcaption></figure>')
+        abertura = ""
+        if n.resumo and n.resumo.strip().lower() != n.titulo.strip().lower():
+            abertura = encurtar(n.resumo, LIMITE_DA_ABERTURA)
+        linha_fina = f'<p class="resumo">{escape(abertura)}</p>' if abertura else ""
+        return (f'<template id="texto-{identificador(m)}"><article class="{classes}">'
+                f'<p class="rotulo">{NOMES_EDITORIAS[m.editoria]}</p>'
+                f'<h2 class="leitor-titulo" id="leitor-titulo">{escape(n.titulo)}</h2>'
+                f"{linha_fina}"
+                f'<p class="assinatura">{self.icone(n.veiculo)}<strong>{veiculo}</strong>'
+                f"<span>publicado em {quando_saiu}</span></p>"
+                f"{figura}{self.sinopse(m, abertura)}{self.lista_de_fontes(m)}"
+                f'<p class="continuar">{self.link(n.url, f"Ler a reportagem completa em {veiculo} ↗")}</p>'
+                f"</article></template>")
+
+    def sinopse(self, m, abertura):
+        if m.sinopse_ia:
+            itens = "".join(f"<li>{escape(p)}</li>" for p in m.sinopse_ia)
+            aviso = ("Sinopse escrita por inteligência artificial a partir das reportagens abaixo. "
+                     "Pode conter erros: confira no original.")
+        else:
+            pontos = juntar_pontos(m, abertura, self.pode_mostrar)
+            if not pontos:
+                aviso = "Os veículos não divulgaram outros detalhes no resumo. Veja a reportagem original."
+                return f'<p class="aviso">{aviso}</p>'
+            itens = "".join(f'<li>{escape(frase)} <span class="origem">{escape(self.veiculos[v]["nome"])}</span></li>'
+                            for frase, v in pontos)
+            aviso = ("Frases dos veículos indicados, selecionadas automaticamente. "
+                     "Para ter o contexto completo, leia o original.")
+        return (f'<section class="sinopse"><p class="fontes-rotulo">Pontos principais</p><ul>{itens}</ul>'
+                f'<p class="aviso">{aviso}</p></section>')
+
+    def lista_de_fontes(self, m):
+        """Todas as fontes da notícia: a principal primeiro."""
+        itens = "".join(
+            f"<li>{self.link(o.url, self.icone(o.veiculo) + f'<span class=t><b>{escape(self.veiculos[o.veiculo]["nome"])}</b> {escape(o.titulo)}</span>')}</li>"
+            for o in (m.principal, *m.adicionais))
+        rotulo = f"Fontes ({len(m.adicionais) + 1})" if m.adicionais else "Fonte"
+        return f'<div class="fontes"><p class="fontes-rotulo">{rotulo}</p><ul>{itens}</ul></div>'
+
+    def html(self):
+        site = self.config["site"]
+        data = datetime.fromtimestamp(self.agora, BRASILIA)
+        por_extenso = f"{DIAS[data.weekday()]}, {data.day} de {MESES[data.month - 1]} de {data.year}".capitalize()
+
+        # capa: manchete + destaques com foto; editorias recebem o restante (nada se repete)
+        candidatas = [m for m in self.materias if m.editoria != "opiniao"]
+        manchete = next((m for m in candidatas if m.imagem), candidatas[0] if candidatas else None)
+        resto = [m for m in candidatas if m is not manchete]
+        centro, esquerda = resto[:2], resto[2:6]
+        na_capa = {id(m) for m in [manchete, *centro, *esquerda] if m}
+        sobra = [m for m in self.materias if id(m) not in na_capa]
+
+        secoes, menu = [], []
+        for chave, nome in EDITORIAS:
+            lista = [m for m in sobra if m.editoria == chave]
+            if not lista:
+                continue
+            menu.append(f'<a href="#{chave}">{escape(nome)}</a>')
+            cartoes = "".join(self.materia(m, "media" if i < 4 else "texto") for i, m in enumerate(lista))
+            secoes.append(f'<section class="secao" id="{chave}"><h4>{escape(nome)}</h4><div class="grade">{cartoes}</div></section>')
+
+        ultimas = "".join(
+            f'<li><time>{datetime.fromtimestamp(m.principal.publicado, BRASILIA):%Hh%M}</time>'
+            f"""{self.link(m.principal.url, escape(m.principal.titulo), f' data-ler="{identificador(m)}"')}</li>"""
+            for m in sorted(self.materias, key=lambda m: -m.principal.publicado)[:10])
+
+        if manchete:
+            capa = (f'<main class="capa"><div class="coluna esquerda">{"".join(self.materia(m, "texto") for m in esquerda)}</div>'
+                    f'<div class="coluna centro">{self.materia(manchete, "manchete")}<div class="par">{"".join(self.materia(m, "texto") for m in centro)}</div></div>'
+                    f'<aside class="coluna ultimas"><h4>Últimas</h4><ol>{ultimas}</ol></aside></main>')
+        else:
+            capa = "<main><p style='text-align:center;padding:60px 0'>Nenhuma notícia na janela atual.</p></main>"
+
+        nomes = sorted({self.veiculos[v]["nome"] for m in self.materias
+                        for v in [m.principal.veiculo, *(o.veiculo for o in m.adicionais)]})
+        return f"""<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<noscript><meta http-equiv="refresh" content="600"></noscript>
+<title>{escape(site['nome'])}</title>
+<meta name="description" content="{escape(site['lema'])}">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500..800;1,6..72,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..600;1,8..60,400&family=Work+Sans:ital,wght@0,400..700;1,400&family=Inter:wght@600;700&display=swap">
+<link rel="stylesheet" href="estilo.css">
+<link rel="icon" type="image/png" sizes="32x32" href="icone-32.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icone-512.png">
+<link rel="apple-touch-icon" href="icone-180.png">
+<script src="leitor.js" defer></script>
+</head>
+<body>
+<div class="pagina">
+<header>
+<div class="topo sans"><span class="data">{por_extenso}</span><span>Atualizado às {data:%Hh%M} (Brasília)</span></div>
+<div class="cabecalho"><h1>{logotipo(site)}</h1><p>{escape(site['lema'])}</p></div>
+<nav aria-label="Editorias">{''.join(menu)}</nav>
+</header>
+{capa}
+{''.join(secoes)}
+<footer>
+<p>Agregador independente, sem vínculo com o Sport Club Corinthians Paulista. Cada título abre uma sinopse com todas as fontes e o link da reportagem original; textos e fotos pertencem aos respectivos veículos.</p>
+<p>Só usamos veículos que não cobram assinatura para ler notícias.</p>
+<p>Fontes nesta edição: {escape(', '.join(nomes))}.</p>
+</footer>
+</div>
+<dialog id="leitor" aria-labelledby="leitor-titulo"><div class="folha" tabindex="-1" autofocus>
+<button type="button" class="fechar" data-fechar aria-label="Fechar">Fechar ✕</button>
+<div class="leitor-conteudo"></div>
+</div></dialog>
+{''.join(self.leitura(m) for m in self.materias)}
+</body>
+</html>
+"""

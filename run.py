@@ -1,0 +1,170 @@
+"""Uso:
+  python run.py                 gera o site uma vez em public/
+  python run.py servir          abre em http://127.0.0.1:8000 e atualiza a cada 10 min
+  opções: --ia  --porta 8000  --intervalo 10  --abrir  --offline
+"""
+import argparse
+import functools
+import shutil
+import sys
+import threading
+import time
+import webbrowser
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from timao import armazenamento as arq
+from timao import coletor, datas, dedup, edicao, facetas, juiz_ia, midia, relatorio, saude as saude_mod, sinopse
+from timao.bloqueio import Bloqueio
+from timao.site import Pagina
+
+RAIZ = Path(__file__).resolve().parent
+DADOS, PUBLICO = RAIZ / "data", RAIZ / "public"
+
+
+def gerar(usar_ia=False, offline=False, publicacao=False):
+    config = arq.ler_json(RAIZ / "config" / "fontes.json", None)
+    if config is None:
+        raise SystemExit("config/fontes.json ausente ou com erro de sintaxe")
+    veiculos = config["veiculos"]
+    agora = time.time()
+
+    novas, saude = [], []
+    if not offline:
+        novas, saude = coletor.coletar(config)
+        if not novas:
+            print("Nenhuma fonte respondeu; a edição anterior foi mantida.")
+            return False
+    relevantes = [n for n in novas if facetas.eh_relevante(n)]
+    arquivo = arq.atualizar_arquivo(DADOS / "arquivo.json", relevantes, agora)
+    # itens antigos do Google News (data não confiável) são ignorados
+    arquivo = [n for n in arquivo if n.veiculo in veiculos and not n.via_google
+               and not coletor.eh_pago(n.url, config) and facetas.eh_relevante(n)]
+    janela = config["site"]["janela_horas"]
+    cache_datas = arq.ler_json(DADOS / "datas.json", {})
+    consultar = (lambda url: None) if offline else datas._consultar
+    arquivo, antigas = datas.verificar(arquivo, cache_datas, agora, janela, consultar)
+    arq.gravar_json(DADOS / "datas.json", cache_datas)
+
+    grupos, duvidas = dedup.agrupar(arquivo, veiculos)
+    aviso_ia = ""
+    if usar_ia and duvidas:
+        cache = arq.ler_json(DADOS / "ia_cache.json", {})
+        vereditos, aviso_ia = juiz_ia.julgar(duvidas, cache)
+        arq.gravar_json(DADOS / "ia_cache.json", cache)
+        if vereditos:
+            grupos, duvidas = dedup.agrupar(arquivo, veiculos, vereditos)
+
+    bloqueio = Bloqueio(config.get("assuntos_bloqueados", []))
+    grupos, removidos = bloqueio.limpar(grupos)
+    duvidas = [(a, b) for a, b in duvidas
+               if not bloqueio.barra(a.noticia) and not bloqueio.barra(b.noticia)]
+
+    materias = edicao.montar_edicao(grupos, veiculos, agora, janela)
+    if publicacao:  # coleta ruim não substitui o que está no ar
+        motivo = saude_mod.motivo_para_nao_publicar(saude, len(materias), config)
+        arq.gravar_texto(DADOS / "saude.md", saude_mod.relatorio(saude, len(materias), motivo))
+        if motivo:
+            print(f"Edição não publicada: {motivo}.")
+            return False
+    midia.completar_imagens([m.principal for m in materias if not m.imagem])
+    for m in materias:
+        m.imagem = m.imagem or m.principal.imagem
+        if bloqueio.foto_proibida(m.imagem):  # inclui capas buscadas agora há pouco
+            m.imagem = m.principal.imagem = ""
+    arq.atualizar_arquivo(DADOS / "arquivo.json", [m.principal for m in materias], agora)
+
+    trechos = arq.ler_json(DADOS / "trechos.json", {})
+    if not offline:
+        sinopse.gerar_trechos(materias, trechos)
+        arq.gravar_json(DADOS / "trechos.json", trechos)
+    for m in materias:
+        m.trechos = tuple(trechos.get(m.principal.url, []))
+
+    sinopses = arq.ler_json(DADOS / "sinopses.json", {})
+    if usar_ia:
+        aviso_sinopse = sinopse.gerar_com_ia(materias, sinopses)
+        arq.gravar_json(DADOS / "sinopses.json", sinopses)
+        aviso_ia = "; ".join(a for a in (aviso_ia, aviso_sinopse) if a)
+    for m in materias:  # sinopses já pagas continuam valendo mesmo sem --ia
+        m.sinopse_ia = tuple(p for p in sinopses.get(m.principal.url, []) if not bloqueio.titulo_do_rival(p))
+
+    icones = (midia.baixar_icones(veiculos, PUBLICO / "icones") if not offline
+              else {p.stem for p in (PUBLICO / "icones").glob("*.png")})
+    PUBLICO.mkdir(exist_ok=True)
+    for arquivo_fixo in ("estilo.css", "leitor.js", "icone-32.png", "icone-180.png", "icone-512.png"):
+        shutil.copyfile(RAIZ / "timao" / arquivo_fixo, PUBLICO / arquivo_fixo)
+    if config["site"].get("logo"):
+        shutil.copyfile(RAIZ / "timao" / config["site"]["logo"], PUBLICO / config["site"]["logo"])
+    pagina = Pagina(config, materias, icones, agora,
+                    pode_mostrar=lambda frase: not bloqueio.titulo_do_rival(frase)).html()
+    # trava final: confere cada texto que vai aparecer; se algo escapar, não publica
+    exibidas = [x for m in materias for x in (m.principal, *m.adicionais)]
+    if any(bloqueio.barra(x) for x in exibidas) or any(bloqueio.foto_proibida(m.imagem) for m in materias):
+        print("Assunto bloqueado detectado na página; a edição anterior foi mantida.")
+        return False
+    arq.gravar_texto(PUBLICO / "index.html", pagina)
+    arq.gravar_texto(DADOS / "relatorio.md",
+                     relatorio.gerar(grupos, duvidas, saude, antigas, aviso_ia, veiculos, removidos))
+
+    falhas = sum(1 for s in saude if s[2])
+    juntadas = sum(m.repetidas - 1 for m in materias)
+    print(f"{time.strftime('%H:%M')}  {len(arquivo)} textos no arquivo -> {len(materias)} notícias "
+          f"({juntadas} repetições agrupadas); fontes com falha: {falhas}/{len(saude)}")
+    if aviso_ia:
+        print("  " + aviso_ia)
+    return True
+
+
+def servir(args):
+    gerar(args.ia, args.offline)
+    if not (PUBLICO / "index.html").exists():
+        raise SystemExit("Não foi possível gerar a primeira edição.")
+
+    def atualizar():
+        while True:
+            time.sleep(max(args.intervalo, 5) * 60)
+            try:
+                gerar(args.ia, args.offline)
+            except Exception as erro:
+                print(f"Falha na atualização: {erro}", file=sys.stderr)
+
+    threading.Thread(target=atualizar, daemon=True).start()
+
+    class Silencioso(SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+    manipulador = functools.partial(Silencioso, directory=str(PUBLICO))
+    servidor = ThreadingHTTPServer(("127.0.0.1", args.porta), manipulador)
+    endereco = f"http://127.0.0.1:{args.porta}"
+    print(f"Site no ar em {endereco}  (Ctrl+C para parar)")
+    if args.abrir:
+        webbrowser.open(endereco)
+    try:
+        servidor.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+def main():
+    for fluxo in (sys.stdout, sys.stderr):
+        fluxo.reconfigure(encoding="utf-8", errors="replace")
+    p = argparse.ArgumentParser(description="Agregador de notícias do Corinthians")
+    p.add_argument("comando", nargs="?", choices=["gerar", "servir"], default="gerar")
+    p.add_argument("--ia", action="store_true", help="usa o Claude nas sinopses e nos casos duvidosos (tem custo)")
+    p.add_argument("--porta", type=int, default=8000)
+    p.add_argument("--intervalo", type=int, default=10, help="minutos entre atualizações")
+    p.add_argument("--abrir", action="store_true", help="abre o navegador")
+    p.add_argument("--offline", action="store_true", help="só reprocessa o arquivo local")
+    p.add_argument("--publicacao", action="store_true",
+                   help="falha se a coleta vier ruim (usado pelo GitHub Actions)")
+    args = p.parse_args()
+    if args.comando == "servir":
+        servir(args)
+    elif not gerar(args.ia, args.offline, args.publicacao):
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()
