@@ -96,6 +96,8 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
         if m.sensivel:
             m.imagem, m.trechos = "", ()
             continue
+        if m.principal.url in config.get("resumos_bloqueados", []):
+            continue            # resumo conferido e reprovado: vale a versão sem IA
         resumo = sinopse.resumo_salvo(sinopses, m.principal.url)
         if resumo and not any(bloqueio.titulo_do_rival(parte) for parte in resumo if parte):
             m.resumo_ia = resumo

@@ -39,6 +39,9 @@ haverá site). Os limites podem ser mudados em `config/fontes.json`:
 "publicacao": {"minimo_noticias": 25, "maximo_fontes_com_falha": 0.4}
 ```
 
+## Se um resumo por IA sair errado
+Acrescente o link da matéria em `resumos_bloqueados`, em `config/fontes.json`, e envie a mudança.
+
 ## Rotina
 - A agenda é a cada 15 minutos, mas o GitHub pode atrasar ou pular execuções.
 - Em repositório público, a agenda é desativada após 60 dias sem atividade no repositório.
