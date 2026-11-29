@@ -5,6 +5,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from timao import coletor, datas, dedup, edicao, facetas, juiz_ia, saude, sensivel, sinopse, site
 from timao.bloqueio import Bloqueio
@@ -431,10 +432,17 @@ class Sinopse(unittest.TestCase):
         self.assertEqual(len(chamadas), 1)
         self.assertEqual([v for k, v in cache.items() if k != "_uso"], [{}])
 
-    def test_teto_diario_protege_a_conta(self):
+    def test_sem_cota_diaria_por_padrao(self):
         cliente, chamadas = self.cliente(self.bom)
-        cache = {"_uso": {"dia": "hoje", "chamadas": sinopse.MAX_CHAMADAS_POR_DIA}}
-        self.assertIn("teto diário", self.gerar(self.materias("Corinthians anuncia reforço"), cache, cliente))
+        cache = {"_uso": {"dia": "hoje", "chamadas": 100_000}}
+        self.assertEqual(self.gerar(self.materias("Corinthians anuncia reforço"), cache, cliente), "")
+        self.assertEqual(len(chamadas), 1)
+
+    def test_cota_opcional_funciona_quando_definida(self):
+        cliente, chamadas = self.cliente(self.bom)
+        cache = {"_uso": {"dia": "hoje", "chamadas": 5}}
+        with mock.patch.object(sinopse, "MAX_CHAMADAS_POR_DIA", 5):
+            self.assertIn("teto diário", self.gerar(self.materias("Corinthians anuncia reforço"), cache, cliente))
         self.assertEqual(chamadas, [])
 
     def test_pouco_material_nao_e_enviado(self):
@@ -565,8 +573,9 @@ class JuizIA(unittest.TestCase):
     def test_teto_diario_da_analise_de_repetidas(self):
         a, b = map(dedup.analisar, self.noticias())
         cliente, chamadas = self.cliente()
-        cache = {"_uso": {"dia": "hoje", "chamadas": juiz_ia.MAX_CHAMADAS_POR_DIA}}
-        _, aviso = juiz_ia.julgar([(a, b)], cache, cliente, dia="hoje")
+        cache = {"_uso": {"dia": "hoje", "chamadas": 5}}
+        with mock.patch.object(juiz_ia, "MAX_CHAMADAS_POR_DIA", 5):
+            _, aviso = juiz_ia.julgar([(a, b)], cache, cliente, dia="hoje")
         self.assertEqual(chamadas, [])
         self.assertIn("teto", aviso)
 

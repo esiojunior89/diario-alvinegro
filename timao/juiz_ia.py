@@ -12,7 +12,7 @@ MODELO = os.environ.get("TIMAO_IA_MODELO", "claude-haiku-5-5")
 MAX_PARES = 80
 VERSAO = "2"                    # vereditos de critérios antigos são descartados
 LOTE = 20
-MAX_CHAMADAS_POR_DIA = 60       # teto de segurança para a conta
+MAX_CHAMADAS_POR_DIA = int(os.environ.get("TIMAO_IA_TETO_DIARIO", "0"))   # 0 = sem limite
 ERROS_DA_CONTA = {401, 402, 403, 404, 429}
 
 INSTRUCOES = """Você é o editor de um agregador de notícias sobre o Corinthians.
@@ -100,7 +100,7 @@ def julgar(duvidas, cache, cliente=None, dia=None):
     if uso.get("dia") != dia:
         uso = {"dia": dia, "chamadas": 0}
     for inicio in range(0, len(pendentes), LOTE):
-        if uso["chamadas"] >= MAX_CHAMADAS_POR_DIA:
+        if MAX_CHAMADAS_POR_DIA and uso["chamadas"] >= MAX_CHAMADAS_POR_DIA:
             aviso = f"teto diário de {MAX_CHAMADAS_POR_DIA} chamadas da análise de repetidas atingido"
             break
         lote = pendentes[inicio:inicio + LOTE]

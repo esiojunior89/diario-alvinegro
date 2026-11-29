@@ -166,9 +166,10 @@ def gerar_trechos(materias, cache, ler=None):
 MODELO_RESUMO = os.environ.get("TIMAO_IA_RESUMO", "claude-haiku-5-5")
 # três partes, com o tamanho MÁXIMO de cada uma (obrigar o tamanho exato faria a IA encher linguiça)
 LIMITES = {"introducao": 100, "principal": 300, "encerramento": 100}
-MAX_NOVAS_POR_RODADA = 45
+MAX_NOVAS_POR_RODADA = 150      # uma rodada cobre a edição inteira
 VERSAO = 2                      # muda quando as regras do resumo mudam
-MAX_CHAMADAS_POR_DIA = 150      # teto de segurança para a conta
+# sem cota diária; para criar uma, defina TIMAO_IA_TETO_DIARIO (0 = sem limite)
+MAX_CHAMADAS_POR_DIA = int(os.environ.get("TIMAO_IA_TETO_DIARIO", "0"))
 TENTATIVAS_POR_NOTICIA = 2
 CARACTERES_POR_FONTE = 6000
 MINIMO_DE_MATERIAL = 600
@@ -316,7 +317,7 @@ def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_
             continue
         if feitas >= limite:
             break
-        if uso["chamadas"] >= MAX_CHAMADAS_POR_DIA:
+        if MAX_CHAMADAS_POR_DIA and uso["chamadas"] >= MAX_CHAMADAS_POR_DIA:
             return f"teto diário de {MAX_CHAMADAS_POR_DIA} chamadas à API atingido; o resto usa a versão gratuita"
         texto = ler(n.url)
         if sensivel.no_texto(texto):        # caso grave: não vai para a IA
