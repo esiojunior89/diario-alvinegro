@@ -21,6 +21,8 @@ jobs:
   publicar:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      TEM_CHAVE: ${{ secrets.ANTHROPIC_API_KEY != '' }}
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -42,11 +44,20 @@ jobs:
           key: historico-${{ github.run_id }}
           restore-keys: historico-
 
+      # só quando o segredo ANTHROPIC_API_KEY existe; sem ele o site usa a versão gratuita
+      - name: Instalar a biblioteca da Anthropic
+        if: env.TEM_CHAVE == 'true'
+        run: pip install anthropic==2.14.0
+
       # falha se a coleta vier ruim; nesse caso a última edição boa continua no ar
       - name: Montar a edição
-        run: python run.py gerar --publicacao
+        run: python run.py gerar --publicacao --resumos-ia
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 
+      # guarda mesmo se algo falhar depois: resumo já pago não é pedido de novo
       - name: Guardar o histórico
+        if: always() && hashFiles('data/**') != ''
         uses: actions/cache/save@v6
         with:
           path: data

@@ -373,38 +373,96 @@ class Sinopse(unittest.TestCase):
         self.assertEqual([v for _, v in pontos], ["terra", "lance"])
         self.assertIn("quatro concorrentes", pontos[0][0])
 
-    def cliente(self, pontos, stop_reason="end_turn"):
-        chamadas = []
+    texto = ("O clube informou nesta tarde que o atacante assinou contrato válido por 3 temporadas "
+             "e já treina com o elenco principal no centro de treinamento. ") * 6
+    bom = {"introducao": "Clube acerta com um atacante.",
+           "principal": "O vínculo dura 3 temporadas e o jogador já participa das atividades do time.",
+           "encerramento": ""}
+
+    def cliente(self, *respostas):
+        """Cada item é um dict (resposta), uma string (stop_reason) ou uma exceção."""
+        chamadas, fila = [], list(respostas)
 
         def create(**kwargs):
             chamadas.append(kwargs)
-            return SimpleNamespace(stop_reason=stop_reason, content=[
-                SimpleNamespace(type="text", text=json.dumps({"pontos": pontos}))])
+            item = fila.pop(0) if len(fila) > 1 else fila[0]
+            if isinstance(item, Exception):
+                raise item
+            motivo, corpo = (item, {}) if isinstance(item, str) else ("end_turn", item)
+            return SimpleNamespace(stop_reason=motivo,
+                                   content=[SimpleNamespace(type="text", text=json.dumps(corpo))])
 
-        return SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=create))), chamadas
+        return SimpleNamespace(messages=SimpleNamespace(create=create)), chamadas
 
-    def materia(self):
-        grupos, _ = dedup.agrupar([n("ge", "Corinthians anuncia reforço")], VEICULOS)
-        return edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)[0]
+    def materias(self, *titulos):
+        grupos, _ = dedup.agrupar([n("ge", t) for t in titulos], VEICULOS)
+        return edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
 
-    texto = ("O clube informou nesta tarde que o atacante assinou contrato válido por três temporadas "
-             "e já treina com o elenco principal no centro de treinamento. ") * 6
+    def gerar(self, materias, cache, cliente, **extra):
+        return sinopse.gerar_com_ia(materias, cache, cliente, ler=lambda url: self.texto, dia="hoje", **extra)
 
-    def test_ia_resume_uma_vez_e_barra_copia_da_fonte(self):
-        copia = " ".join(self.texto.split()[:16])
-        cliente, chamadas = self.cliente(["Atacante fechou por três anos.", copia])
-        materia, cache = self.materia(), {}
-        for _ in range(2):
-            self.assertEqual(sinopse.gerar_com_ia([materia], cache, cliente, ler=lambda url: self.texto), "")
-        self.assertEqual((len(chamadas), cache[materia.principal.url]), (1, ["Atacante fechou por três anos."]))
+    def test_pede_ao_haiku_sem_modelo_reserva_e_resume_uma_vez_so(self):
+        cliente, chamadas = self.cliente(self.bom)
+        [materia], cache = self.materias("Corinthians anuncia reforço"), {}
+        self.gerar([materia], cache, cliente)
+        self.gerar([materia], cache, cliente)
+        self.assertEqual(len(chamadas), 1)
+        self.assertEqual(chamadas[0]["model"], "claude-haiku-5-5")
+        self.assertEqual(chamadas[0]["output_config"]["effort"], "low")
+        self.assertFalse({"fallbacks", "betas", "temperature", "thinking"} & chamadas[0].keys())
+        self.assertEqual(sinopse.resumo_salvo(cache, materia.principal.url)[0], self.bom["introducao"])
 
-    def test_pouco_material_nao_e_resumido_e_falha_nao_derruba(self):
-        cliente, chamadas = self.cliente(["x"])
-        sinopse.gerar_com_ia([self.materia()], {}, cliente, ler=lambda url: "curto")
+    def test_noticia_com_problema_nao_trava_as_outras_nem_e_tentada_para_sempre(self):
+        materias = self.materias("Corinthians anuncia reforço", "Corinthians abre venda de ingressos")
+        cliente, chamadas = self.cliente("refusal", self.bom, "refusal")
+        cache = {}
+        for _ in range(5):
+            self.gerar(materias, cache, cliente)
+        self.assertEqual(len(chamadas), 3, "1ª: duas tentativas; 2ª: uma que deu certo")
+        self.assertEqual(sum("resumo" in v for k, v in cache.items() if k != "_uso"), 1)
+
+    def test_erro_da_conta_para_a_rodada_sem_gastar_tentativa(self):
+        erro = Exception("chave inválida")
+        erro.status_code = 401
+        cliente, chamadas = self.cliente(erro)
+        materias = self.materias("Corinthians anuncia reforço", "Corinthians abre venda de ingressos")
+        cache = {}
+        self.assertIn("interrompidos", self.gerar(materias, cache, cliente))
+        self.assertEqual(len(chamadas), 1)
+        self.assertEqual([v for k, v in cache.items() if k != "_uso"], [{}])
+
+    def test_teto_diario_protege_a_conta(self):
+        cliente, chamadas = self.cliente(self.bom)
+        cache = {"_uso": {"dia": "hoje", "chamadas": sinopse.MAX_CHAMADAS_POR_DIA}}
+        self.assertIn("teto diário", self.gerar(self.materias("Corinthians anuncia reforço"), cache, cliente))
         self.assertEqual(chamadas, [])
-        aviso = sinopse.gerar_com_ia([self.materia()], {}, self.cliente([], "refusal")[0],
-                                     ler=lambda url: self.texto)
-        self.assertIn("interrompidas", aviso)
+
+    def test_pouco_material_nao_e_enviado(self):
+        cliente, chamadas = self.cliente(self.bom)
+        sinopse.gerar_com_ia(self.materias("Corinthians treina"), {}, cliente, ler=lambda url: "curto", dia="hoje")
+        self.assertEqual(chamadas, [])
+
+    def test_conferencia_do_resumo(self):
+        material = self.texto
+        self.assertIsNone(sinopse.validar({**self.bom, "principal": "O vínculo dura 5 temporadas."}, material),
+                          "número que não está na reportagem")
+        copia = " ".join(material.split()[:15])
+        self.assertIsNone(sinopse.validar({**self.bom, "principal": copia}, material))
+        _, _, fim_ = sinopse.validar({**self.bom, "encerramento": "A estreia será no dia 30."}, material)
+        self.assertEqual(fim_, "", "encerramento inventado sai, o resto fica")
+        longo = "Primeira frase curta do resumo. " + "palavra " * 60 + "final."
+        intro, principal, _ = sinopse.validar({**self.bom, "principal": longo}, material)
+        self.assertEqual(principal, "Primeira frase curta do resumo.")
+        self.assertTrue(all(len(x) <= m for x, m in zip(
+            sinopse.validar(self.bom, material), sinopse.LIMITES.values())))
+
+    def test_modal_mostra_as_tres_partes_com_aviso(self):
+        [materia] = self.materias("Corinthians anuncia reforço")
+        materia.resumo_ia = ("Intro do resumo.", "Parte principal.", "Fecho com data.")
+        pagina = site.Pagina(CONFIG, [materia], set(), AGORA).html()
+        for trecho in ("Intro do resumo.", "Parte principal.", "Fecho com data.",
+                       "Resumo feito por inteligência artificial"):
+            self.assertIn(trecho, pagina)
 
 
 class Publicacao(unittest.TestCase):

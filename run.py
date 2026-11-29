@@ -1,7 +1,7 @@
 """Uso:
   python run.py                 gera o site uma vez em public/
   python run.py servir          abre em http://127.0.0.1:8000 e atualiza a cada 10 min
-  opções: --ia  --porta 8000  --intervalo 10  --abrir  --offline
+  opções: --resumos-ia  --ia  --porta 8000  --intervalo 10  --abrir  --offline
 """
 import argparse
 import functools
@@ -22,7 +22,7 @@ RAIZ = Path(__file__).resolve().parent
 DADOS, PUBLICO = RAIZ / "data", RAIZ / "public"
 
 
-def gerar(usar_ia=False, offline=False, publicacao=False):
+def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
     config = arq.ler_json(RAIZ / "config" / "fontes.json", None)
     if config is None:
         raise SystemExit("config/fontes.json ausente ou com erro de sintaxe")
@@ -82,12 +82,18 @@ def gerar(usar_ia=False, offline=False, publicacao=False):
         m.trechos = tuple(trechos.get(m.principal.url, []))
 
     sinopses = arq.ler_json(DADOS / "sinopses.json", {})
-    if usar_ia:
+    if usar_ia or resumos_ia:
         aviso_sinopse = sinopse.gerar_com_ia(materias, sinopses)
         arq.gravar_json(DADOS / "sinopses.json", sinopses)
         aviso_ia = "; ".join(a for a in (aviso_ia, aviso_sinopse) if a)
-    for m in materias:  # sinopses já pagas continuam valendo mesmo sem --ia
-        m.sinopse_ia = tuple(p for p in sinopses.get(m.principal.url, []) if not bloqueio.titulo_do_rival(p))
+    for m in materias:  # resumos já pagos continuam valendo mesmo sem a opção
+        resumo = sinopse.resumo_salvo(sinopses, m.principal.url)
+        if resumo and not any(bloqueio.titulo_do_rival(parte) for parte in resumo if parte):
+            m.resumo_ia = resumo
+    if usar_ia or resumos_ia:
+        com_resumo = sum(1 for m in materias if m.resumo_ia)
+        print(f"  IA: {com_resumo} notícias com resumo; chamadas de resumo hoje: "
+              f"{sinopses.get('_uso', {}).get('chamadas', 0)}")
 
     icones = (midia.baixar_icones(veiculos, PUBLICO / "icones") if not offline
               else {p.stem for p in (PUBLICO / "icones").glob("*.png")})
@@ -117,7 +123,7 @@ def gerar(usar_ia=False, offline=False, publicacao=False):
 
 
 def servir(args):
-    gerar(args.ia, args.offline)
+    gerar(args.ia, args.offline, resumos_ia=args.resumos_ia)
     if not (PUBLICO / "index.html").exists():
         raise SystemExit("Não foi possível gerar a primeira edição.")
 
@@ -125,7 +131,7 @@ def servir(args):
         while True:
             time.sleep(max(args.intervalo, 5) * 60)
             try:
-                gerar(args.ia, args.offline)
+                gerar(args.ia, args.offline, resumos_ia=args.resumos_ia)
             except Exception as erro:
                 print(f"Falha na atualização: {erro}", file=sys.stderr)
 
@@ -152,7 +158,8 @@ def main():
         fluxo.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(description="Agregador de notícias do Corinthians")
     p.add_argument("comando", nargs="?", choices=["gerar", "servir"], default="gerar")
-    p.add_argument("--ia", action="store_true", help="usa o Claude nas sinopses e nos casos duvidosos (tem custo)")
+    p.add_argument("--ia", action="store_true", help="resumos e também casos duvidosos de repetição, com Opus (custa mais)")
+    p.add_argument("--resumos-ia", action="store_true", help="só os resumos, com Claude Haiku (tem custo)")
     p.add_argument("--porta", type=int, default=8000)
     p.add_argument("--intervalo", type=int, default=10, help="minutos entre atualizações")
     p.add_argument("--abrir", action="store_true", help="abre o navegador")
@@ -162,7 +169,7 @@ def main():
     args = p.parse_args()
     if args.comando == "servir":
         servir(args)
-    elif not gerar(args.ia, args.offline, args.publicacao):
+    elif not gerar(args.ia, args.offline, args.publicacao, args.resumos_ia):
         raise SystemExit(1)
 
 

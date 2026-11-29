@@ -44,4 +44,16 @@ haverá site). Os limites podem ser mudados em `config/fontes.json`:
 - Em repositório público, a agenda é desativada após 60 dias sem atividade no repositório.
   Reative na aba **Actions**.
 - Para atualizar o site depois de uma mudança: `git add .`, `git commit -m "..."`, `git push`.
-- Não use `--ia` na publicação: tem custo. O fluxo não usa chave nenhuma.
+- Não use `--ia` na publicação: usa o Opus e custa mais.
+
+## Resumos por IA (opcional, com custo)
+1. No [Console da Anthropic](https://console.anthropic.com), coloque créditos, defina um **limite de
+   gastos** e crie uma chave de API. (A cobrança é separada da assinatura do Claude.)
+2. Guarde a chave como segredo do repositório, sem colocá-la em arquivo ou conversa:
+   `gh secret set ANTHROPIC_API_KEY --repo SEU-USUARIO/diario-alvinegro` (cole quando for pedido),
+   ou em **Settings → Secrets and variables → Actions → New repository secret**.
+3. Na aba **Actions**, rode "Publicar o site" (**Run workflow**). No registro do passo "Montar a
+   edição" aparece quantas notícias têm resumo e quantas chamadas foram feitas no dia.
+
+Para desligar, apague o segredo: o site volta à versão gratuita (resumos já feitos continuam
+aparecendo enquanto estiverem no histórico).

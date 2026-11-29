@@ -27,12 +27,14 @@ Os pontos principais têm dois níveis:
   caracteres e nunca mais que um quarto da reportagem, `data/trechos.json`), mais o que os resumos
   das outras fontes acrescentarem, sempre com o crédito. São frases originais dos veículos, não um
   resumo reescrito: avalie os termos de uso antes de publicar o site.
-- **Com `--ia` (tem custo):** o Claude lê até 3 reportagens e escreve de 3 a 5 pontos com palavras
-  próprias, identificados como feitos por IA. Pontos que copiam 12 palavras seguidas são descartados.
-  Cada notícia é resumida uma vez (`data/sinopses.json`), até 30 novas por atualização. Instale com
-  `pip install anthropic`, defina `ANTHROPIC_API_KEY` e rode `python run.py servir --ia --abrir`.
-  **Testado só com cliente simulado.** Resumos de IA podem errar, e vale avaliar os termos de uso
-  das fontes antes de publicar.
+- **Com `--resumos-ia` (tem custo):** o Claude Haiku 5.5 lê **só a matéria principal** e escreve
+  introdução (até 100 caracteres), parte principal (até 300) e encerramento (até 100, vazio quando a
+  reportagem não traz um próximo passo). O código descarta resumo com número que não está na
+  reportagem ou com 12 palavras seguidas copiadas; isso não garante que o resumo esteja certo.
+  Cada notícia é resumida uma vez (`data/sinopses.json`), no máximo 2 tentativas, 30 por atualização
+  e **150 chamadas por dia**. Sem `ANTHROPIC_API_KEY`, vale a versão gratuita. No computador:
+  `pip install anthropic==2.14.0`. **Testado sem a API real.** O modelo pode ser trocado em
+  `TIMAO_IA_RESUMO`. (`--ia` liga também o juiz de repetidas, que usa o Opus e custa mais.)
 
 O texto completo não é copiado para o site.
 

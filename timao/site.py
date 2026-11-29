@@ -95,7 +95,8 @@ class Pagina:
         abertura = ""
         if n.resumo and n.resumo.strip().lower() != n.titulo.strip().lower():
             abertura = encurtar(n.resumo, LIMITE_DA_ABERTURA)
-        linha_fina = f'<p class="resumo">{escape(abertura)}</p>' if abertura else ""
+        # com resumo da IA, a introdução dele faz o papel da linha fina
+        linha_fina = f'<p class="resumo">{escape(abertura)}</p>' if abertura and not m.resumo_ia else ""
         return (f'<template id="texto-{identificador(m)}"><article class="{classes}">'
                 f'<p class="rotulo">{NOMES_EDITORIAS[m.editoria]}</p>'
                 f'<h2 class="leitor-titulo" id="leitor-titulo">{escape(n.titulo)}</h2>'
@@ -107,19 +108,21 @@ class Pagina:
                 f"</article></template>")
 
     def sinopse(self, m, abertura):
-        if m.sinopse_ia:
-            itens = "".join(f"<li>{escape(p)}</li>" for p in m.sinopse_ia)
-            aviso = ("Sinopse escrita por inteligência artificial a partir das reportagens abaixo. "
-                     "Pode conter erros: confira no original.")
-        else:
-            pontos = juntar_pontos(m, abertura, self.pode_mostrar)
-            if not pontos:
-                aviso = "Os veículos não divulgaram outros detalhes no resumo. Veja a reportagem original."
-                return f'<p class="aviso">{aviso}</p>'
-            itens = "".join(f'<li>{escape(frase)} <span class="origem">{escape(self.veiculos[v]["nome"])}</span></li>'
-                            for frase, v in pontos)
-            aviso = ("Frases dos veículos indicados, selecionadas automaticamente. "
-                     "Para ter o contexto completo, leia o original.")
+        if m.resumo_ia:
+            classes = ("resumo-intro", "resumo-principal", "resumo-final")
+            paragrafos = "".join(f'<p class="{c}">{escape(t)}</p>' for c, t in zip(classes, m.resumo_ia) if t)
+            veiculo = escape(self.veiculos[m.principal.veiculo]["nome"])
+            return (f'<section class="sinopse resumo-ia"><p class="fontes-rotulo">Resumo</p>{paragrafos}'
+                    f'<p class="aviso">Resumo feito por inteligência artificial a partir da reportagem de '
+                    f"{veiculo}. Pode conter erros: confira no original.</p></section>")
+        pontos = juntar_pontos(m, abertura, self.pode_mostrar)
+        if not pontos:
+            aviso = "Os veículos não divulgaram outros detalhes no resumo. Veja a reportagem original."
+            return f'<p class="aviso">{aviso}</p>'
+        itens = "".join(f'<li>{escape(frase)} <span class="origem">{escape(self.veiculos[v]["nome"])}</span></li>'
+                        for frase, v in pontos)
+        aviso = ("Frases dos veículos indicados, selecionadas automaticamente. "
+                 "Para ter o contexto completo, leia o original.")
         return (f'<section class="sinopse"><p class="fontes-rotulo">Pontos principais</p><ul>{itens}</ul>'
                 f'<p class="aviso">{aviso}</p></section>')
 

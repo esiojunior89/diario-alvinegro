@@ -25,7 +25,7 @@ class Materia:
     credito_imagem: str = ""
     ao_vivo: bool = False    # cobertura em tempo real recente
     analitica: bool = False  # título em itálico negrito
-    sinopse_ia: tuple = ()   # pontos escritos pela IA (opcional)
+    resumo_ia: tuple = ()    # (introdução, principal, encerramento), opcional
     trechos: tuple = ()      # frases-chave da matéria principal (sem custo)
 
 
