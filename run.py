@@ -100,6 +100,7 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
         resumo = sinopse.resumo_salvo(sinopses, m.principal.url)
         if resumo and not any(bloqueio.titulo_do_rival(parte) for parte in resumo if parte):
             m.resumo_ia = resumo
+            m.fonte_resumo = sinopse.fonte_do_resumo(sinopses, m.principal.url)
             lista = sinopse.lista_salva(sinopses, m.principal.url)
             if lista and not any(bloqueio.titulo_do_rival(item) for item in lista[1]):
                 m.lista_ia = lista

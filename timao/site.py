@@ -127,7 +127,8 @@ class Pagina:
         if m.resumo_ia:
             classes = ("resumo-intro", "resumo-principal", "resumo-final")
             paragrafos = "".join(f'<p class="{c}">{escape(t)}</p>' for c, t in zip(classes, m.resumo_ia) if t)
-            veiculo = escape(self.veiculos[m.principal.veiculo]["nome"])
+            lido = m.fonte_resumo if m.fonte_resumo in self.veiculos else m.principal.veiculo
+            veiculo = escape(self.veiculos[lido]["nome"])
             return (f'<section class="sinopse resumo-ia"><p class="fontes-rotulo">Resumo</p>{paragrafos}'
                     f'<p class="aviso">Resumo feito por inteligência artificial a partir da reportagem de '
                     f"{veiculo}. Pode conter erros: confira no original.</p></section>")

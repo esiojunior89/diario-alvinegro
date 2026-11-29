@@ -173,6 +173,7 @@ TENTATIVAS_POR_NOTICIA = 2
 CARACTERES_POR_FONTE = 12000    # listas costumam vir no fim da matéria
 MINIMO_DE_MATERIAL = 350
 VERSAO_DAS_LISTAS = 1
+FONTES_RESERVA = 3              # outras fontes tentadas se a principal não abrir
 PROMETE_LISTA = re.compile(r"(?i)escala|relacionad|desfalqu|pendurad|chapas|prov[aá]vel time|"
                            r"candidatos|veja os|confira os|tabela|datas")
 RODADA_DE_TENTATIVAS = 2        # aumentar libera nova tentativa para quem esgotou as antigas
@@ -344,6 +345,11 @@ def resumo_salvo(cache, url):
     return resumo if estado.get("v") == VERSAO and not fala_do_proprio_texto(resumo) else ()
 
 
+def fonte_do_resumo(cache, url):
+    """Veículo cuja reportagem foi lida ('' nos resumos antigos, feitos da principal)."""
+    return cache.get(url, {}).get("fonte", "")
+
+
 def lista_salva(cache, url):
     lista = cache.get(url, {}).get("lista") or []
     return (lista[0], tuple(lista[1])) if lista else ()
@@ -424,10 +430,16 @@ def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_
             break
         if MAX_CHAMADAS_POR_DIA and uso["chamadas"] >= MAX_CHAMADAS_POR_DIA:
             return f"teto diário de {MAX_CHAMADAS_POR_DIA} chamadas à API atingido; o resto usa a versão gratuita"
-        texto = ler(n.url)
-        if len(texto) < MINIMO_DE_MATERIAL:
+        # a matéria principal; se não der para ler, outra fonte da mesma notícia (com o crédito dela)
+        lida, texto = n, ""
+        for candidata in (n, *m.adicionais[:FONTES_RESERVA]):
+            texto = ler(candidata.url)
+            if len(texto) >= MINIMO_DE_MATERIAL:
+                lida = candidata
+                break
+        else:
             continue  # pouco material: melhor não resumir do que inventar
-        material = f"Título: {n.titulo}\n\nReportagem:\n{texto}"
+        material = f"Título: {lida.titulo}\n\nReportagem:\n{texto}"
 
         tentativas = estado.get("tentativas", 0) + 1
         cache[n.url] = {"tentativas": tentativas, "v": VERSAO, "rodada": RODADA_DE_TENTATIVAS}
@@ -447,7 +459,7 @@ def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_
         if resumo:
             texto_do_resumo, lista = resumo
             cache[n.url] = {"resumo": list(texto_do_resumo), "v": VERSAO, "listas": VERSAO_DAS_LISTAS,
-                            "lista": [lista[0], list(lista[1])] if lista else []}
+                            "lista": [lista[0], list(lista[1])] if lista else [], "fonte": lida.veiculo}
         else:
             recusadas += 1
     if not recusadas:

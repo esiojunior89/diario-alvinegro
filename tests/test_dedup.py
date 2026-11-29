@@ -472,6 +472,22 @@ class Sinopse(unittest.TestCase):
             self.assertIn("teto diário", self.gerar(self.materias("Corinthians anuncia reforço"), cache, cliente))
         self.assertEqual(chamadas, [])
 
+    def test_principal_ilegivel_usa_outra_fonte_e_da_o_credito_certo(self):
+        """Caso real: a ESPN devolve página vazia ao servidor da publicação."""
+        grupos, _ = dedup.agrupar([n("espn", "Corinthians anuncia reforço para a temporada"),
+                                   n("lance", "Corinthians anuncia reforço para a próxima temporada")], VEICULOS)
+        [materia] = edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
+        self.assertEqual(materia.principal.veiculo, "espn")
+        cliente, chamadas = self.cliente(self.bom)
+        cache = {}
+        sinopse.gerar_com_ia([materia], cache, cliente, dia="hoje",
+                             ler=lambda url: "" if "espn" in url else self.texto)
+        self.assertIn("próxima temporada", chamadas[0]["messages"][0]["content"])
+        materia.resumo_ia = sinopse.resumo_salvo(cache, materia.principal.url)
+        materia.fonte_resumo = sinopse.fonte_do_resumo(cache, materia.principal.url)
+        pagina = site.Pagina(CONFIG, [materia], set(), AGORA).html()
+        self.assertIn("a partir da reportagem de Lance!", pagina)
+
     def test_pouco_material_nao_e_enviado(self):
         cliente, chamadas = self.cliente(self.bom)
         sinopse.gerar_com_ia(self.materias("Corinthians treina"), {}, cliente, ler=lambda url: "curto", dia="hoje")
