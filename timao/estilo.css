@@ -5,9 +5,8 @@
   --titulo: #141414;       /* manchetes, títulos e intertítulos */
   --texto: #1F1F1F;        /* texto corrido */
   --linha-fina: #333333;
-  --manchete: #595959;       /* títulos clicáveis */
-  --contorno: .45px;          /* contorno vermelho no hover (bem fino) */
-  --manchete-ativa: #000000; /* ao passar o mouse */
+  --manchete: #2B2B2B;       /* títulos clicáveis */
+  --manchete-ativa: #777777; /* ao passar o mouse */
   --legenda: #2B2B2B;
   --secoes: #4A4A4A;       /* data, edição e seções */
   --fio-cabecalho: #8C8C8C;
@@ -37,7 +36,7 @@ html { scroll-behavior: smooth; }
 body { background: var(--papel); color: var(--texto); font-family: var(--fonte-texto); line-height: 1.45; }
 a { color: inherit; text-decoration: none; }
 a h2, a h3 { transition: color .15s ease; }
-a:hover h2, a:hover h3, a:focus-visible h2, a:focus-visible h3 { color: var(--manchete-ativa); -webkit-text-stroke: var(--contorno) var(--urgente); paint-order: stroke fill; }
+a:hover h2, a:hover h3, a:focus-visible h2, a:focus-visible h3 { color: var(--manchete-ativa); }
 a:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
 .pagina { max-width: 1220px; margin: 0 auto; padding: 0 20px; }
 .sans, .data, nav, .rotulo, .assinatura, .fontes, .credito, footer { font-family: var(--fonte-sans); }
@@ -99,7 +98,7 @@ figure img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cov
 .ultimas li { border-bottom: 1px solid var(--linha); display: block; padding: 10px 0; }
 .ultimas time { font: 400 11px var(--fonte-sans); color: var(--secoes); display: block; margin-bottom: 2px; }
 .ultimas a { transition: color .15s ease; color: var(--manchete); font-family: var(--fonte-titulo); font-weight: 700; font-size: var(--t-lateral); line-height: 1.15; }
-.ultimas a:hover, .ultimas a:focus-visible { color: var(--manchete-ativa); -webkit-text-stroke: var(--contorno) var(--urgente); paint-order: stroke fill; }
+.ultimas a:hover, .ultimas a:focus-visible { color: var(--manchete-ativa); }
 
 /* editorias */
 .secao { margin-top: 18px; }
