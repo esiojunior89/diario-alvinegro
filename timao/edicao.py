@@ -27,6 +27,8 @@ class Materia:
     analitica: bool = False  # título em itálico negrito
     resumo_ia: tuple = ()    # (introdução, principal, encerramento), opcional
     sensivel: bool = False   # polícia, violência, acusações: só título e fontes
+    escalacao: tuple = ()    # (rótulo, time completo, veículo)
+    lista_ia: tuple = ()     # outras listas prometidas pelo título (rótulo, itens)
     trechos: tuple = ()      # frases-chave da matéria principal (sem custo)
 
 

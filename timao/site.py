@@ -103,9 +103,27 @@ class Pagina:
                 f"{linha_fina}"
                 f'<p class="assinatura">{self.icone(n.veiculo)}<strong>{veiculo}</strong>'
                 f"<span>publicado em {quando_saiu}</span></p>"
-                f"{figura}{self.sinopse(m, abertura)}{self.lista_de_fontes(m)}"
+                f"{figura}{self.listas(m)}{self.sinopse(m, abertura)}{self.lista_de_fontes(m)}"
                 f'<p class="continuar">{self.link(n.url, f"Ler a reportagem completa em {veiculo} ↗")}</p>'
                 f"</article></template>")
+
+    def listas(self, m):
+        """O que o leitor quer inteiro: a escalação e as listas prometidas pelo título."""
+        if m.sensivel:
+            return ""
+        blocos = ""
+        if m.escalacao:
+            rotulo, time, veiculo = m.escalacao
+            setores = "".join(f"<p>{escape(setor.strip())}</p>" for setor in time.rstrip(".").split(";"))
+            blocos += (f'<section class="escalacao"><p class="fontes-rotulo">{escape(rotulo)}</p>{setores}'
+                       f'<p class="aviso">Escalação publicada por {escape(self.veiculos[veiculo]["nome"])}.</p></section>')
+        # a escalação já copiada da matéria vale mais que uma lista de escalados feita pela IA
+        if m.lista_ia and not (m.escalacao and "escala" in m.lista_ia[0].lower()):
+            rotulo, itens = m.lista_ia
+            blocos += (f'<section class="sinopse"><p class="fontes-rotulo">{escape(rotulo)}</p><ul>'
+                       + "".join(f"<li>{escape(i)}</li>" for i in itens)
+                       + '</ul><p class="aviso">Lista montada por inteligência artificial. Confira no original.</p></section>')
+        return blocos
 
     def sinopse(self, m, abertura):
         if m.sensivel:

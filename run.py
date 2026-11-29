@@ -14,7 +14,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from timao import armazenamento as arq
-from timao import coletor, datas, dedup, edicao, facetas, juiz_ia, midia, relatorio, saude as saude_mod, sensivel, sinopse
+from timao import coletor, datas, dedup, edicao, escalacao, facetas, juiz_ia, midia, relatorio, saude as saude_mod, sensivel, sinopse
 from timao.bloqueio import Bloqueio
 from timao.site import Pagina
 
@@ -85,6 +85,12 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
     for m in materias:
         m.trechos = tuple(trechos.get(m.principal.url, []))
 
+    times = arq.ler_json(DADOS / "escalacoes.json", {})
+    if not offline:  # cópia direta da matéria, sem IA e sem custo
+        escalacao.completar(materias, times, sinopse.texto_da_pagina, facetas.foco)
+        arq.gravar_json(DADOS / "escalacoes.json", times)
+        print(f"  escalações completas: {sum(1 for m in materias if m.escalacao)}")
+
     sinopses = arq.ler_json(DADOS / "sinopses.json", {})
     if usar_ia or resumos_ia:
         aviso_sinopse = sinopse.gerar_com_ia(materias, sinopses)
@@ -101,6 +107,9 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
         resumo = sinopse.resumo_salvo(sinopses, m.principal.url)
         if resumo and not any(bloqueio.titulo_do_rival(parte) for parte in resumo if parte):
             m.resumo_ia = resumo
+            lista = sinopse.lista_salva(sinopses, m.principal.url)
+            if lista and not any(bloqueio.titulo_do_rival(item) for item in lista[1]):
+                m.lista_ia = lista
     if usar_ia or resumos_ia:
         com_resumo = sum(1 for m in materias if m.resumo_ia)
         print(f"  IA: {com_resumo} notícias com resumo; chamadas de resumo hoje: "

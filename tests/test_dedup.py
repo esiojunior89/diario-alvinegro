@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from timao import coletor, datas, dedup, edicao, facetas, juiz_ia, saude, sensivel, sinopse, site
+from timao import coletor, datas, dedup, edicao, escalacao, facetas, juiz_ia, saude, sensivel, sinopse, site
 from timao.bloqueio import Bloqueio
 from timao.modelo import Noticia
 
@@ -552,6 +552,45 @@ class Publicacao(unittest.TestCase):
 
     def test_edicao_quase_vazia_impede_a_publicacao(self):
         self.assertIn("só 3", saude.motivo_para_nao_publicar(self.boas, 3, {}))
+
+
+class Escalacao(unittest.TestCase):
+    """Caso real: o resumo trouxe só três nomes de uma matéria que tinha o time inteiro."""
+    time = ("Hugo Souza; Matheuzinho, André Ramalho (João Pedro Tchoca), Gustavo Henrique e Fabrizio "
+            "Angileri; Breno Bidon, André (Raniele) e Rodrigo Garro; Kaio César, Yuri Alberto (Memphis "
+            "Depay) e Matheus Bidu")
+    materia = ("O Corinthians terá força máxima em campo para enfrentar o Grêmio.\n"
+               "A provável escalação para esta partida tem " + time + ".\n"
+               "As baixas ficam por conta dos lesionados Gabriel Paulista, Zakaria Labyad e Kayke.")
+
+    def test_time_completo_copiado_sem_mudar_nada(self):
+        self.assertEqual(escalacao.achar_escalacao(self.materia), ("Provável escalação", self.time))
+
+    def test_com_dois_times_cada_um_fica_no_seu(self):
+        outro = ("Weverton; Gustavo Martins, Wallace, Kannemann e Marlon; Dodi, Cuellar e Edenilson; "
+                 "Pavon, Braithwaite e Aravena")
+        texto = self.materia + "\nJá o Grêmio deve ir a campo com " + outro + "."
+        self.assertEqual(escalacao.achar_escalacao(texto)[1], self.time)
+        self.assertEqual(escalacao.achar_escalacao(texto, "gremio")[1], outro)
+
+    def test_lista_que_nao_e_escalacao_e_ignorada(self):
+        relacionados = ("Os relacionados são Hugo, Kauê, Felipe, Matheus, André, Breno, Raniele, Garro, "
+                        "Kaio, Yuri, Memphis, Vitinho e Talles.")
+        self.assertIsNone(escalacao.achar_escalacao(relacionados))
+
+    def test_modal_mostra_todos_os_jogadores(self):
+        grupos, _ = dedup.agrupar([n("ge", "Escalação do Corinthians: Seedorf faz mistério")], VEICULOS)
+        materias = edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
+        escalacao.completar(materias, {}, lambda url: self.materia, facetas.foco)
+        pagina = site.Pagina(CONFIG, materias, set(), AGORA).html()
+        for nome in ("Hugo Souza", "Matheuzinho", "João Pedro Tchoca", "Gustavo Henrique", "Fabrizio Angileri",
+                     "Breno Bidon", "Raniele", "Rodrigo Garro", "Kaio César", "Memphis Depay", "Matheus Bidu"):
+            self.assertIn(nome, pagina)
+
+    def test_lista_da_ia_so_vale_se_todos_os_itens_estiverem_na_materia(self):
+        base = {"lista_titulo": "Desfalques", "lista": ["Gabriel Paulista", "Zakaria Labyad", "Kayke"]}
+        self.assertEqual(sinopse.validar_lista(base, self.materia)[1], tuple(base["lista"]))
+        self.assertEqual(sinopse.validar_lista({**base, "lista": ["Gabriel Paulista", "Romário"]}, self.materia), ())
 
 
 class JuizIA(unittest.TestCase):

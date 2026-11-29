@@ -37,6 +37,11 @@ Os pontos principais têm dois níveis:
   `TIMAO_IA_RESUMO`. `--ia` (usado na publicação) liga também o juiz de repetidas, no Haiku 5.5, sem cota diária. Notícias de polícia, violência e acusações não vão para a IA: o site mostra só
   o título e as fontes (`timao/sensivel.py`).
 
+**Listas completas:** em matéria de escalação, os 11 nomes são copiados da reportagem (sem IA e sem
+limite de caracteres, `timao/escalacao.py`). Outras listas prometidas no título (relacionados,
+desfalques, pendurados) vêm da IA num campo à parte; todos os itens precisam estar na matéria, mas
+o código não garante que a IA não omitiu algum.
+
 O texto completo não é copiado para o site.
 
 ## Regra das fontes: só veículos que não cobram para ler notícias
