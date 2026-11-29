@@ -59,11 +59,19 @@ def posicoes(setores):
     return saida
 
 
-GRAMADO = ('<svg class="gramado" viewBox="0 0 300 400" preserveAspectRatio="none" aria-hidden="true">'
-           '<rect x="8" y="8" width="284" height="384"/><path d="M8 200H292"/>'
-           '<circle cx="150" cy="200" r="42"/><circle cx="150" cy="200" r="2"/>'
-           '<path d="M70 8v58h160V8M115 8v22h70V8M70 392v-58h160v58M115 392v-22h70v22"/>'
-           '<path d="M122 66q28 22 56 0M122 334q28-22 56 0"/></svg>')
+# marcações em escala: campo oficial de 68 x 105 m (10 unidades = 1 m), com margem para os gols
+GRAMADO = (
+    '<svg class="gramado" viewBox="0 0 740 1130" aria-hidden="true">'
+    '<rect x="30" y="40" width="680" height="1050"/>'                       # linhas laterais e de fundo
+    '<path d="M30 565H710"/><circle cx="370" cy="565" r="91.5"/>'            # meio-campo e círculo central
+    '<path d="M168.4 40V205H571.6V40M168.4 1090V925H571.6V1090"/>'           # grandes áreas
+    '<path d="M278.4 40V95H461.6V40M278.4 1090V1035H461.6V1090"/>'           # pequenas áreas
+    '<path d="M296.9 205A91.5 91.5 0 0 0 443.1 205M296.9 925A91.5 91.5 0 0 1 443.1 925"/>'   # meias-luas
+    '<path d="M30 54A14 14 0 0 0 44 40M696 40A14 14 0 0 0 710 54'
+    'M44 1090A14 14 0 0 0 30 1076M710 1076A14 14 0 0 0 696 1090"/>'          # escanteios
+    '<path d="M333.4 40V16H406.6V40M333.4 1090V1114H406.6V1090"/>'           # gols
+    '<g class="marcas"><circle cx="370" cy="565" r="6"/><circle cx="370" cy="150" r="5"/>'
+    '<circle cx="370" cy="980" r="5"/></g></svg>')                          # centro e marcas do pênalti
 
 
 def desenhar(time):

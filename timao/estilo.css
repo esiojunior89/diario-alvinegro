@@ -131,13 +131,14 @@ html:has(dialog[open]) { overflow: hidden; }
 .resumo-ia .aviso { margin-top: 12px; }
 .escalacao { border: 1px solid var(--fio-cabecalho); background: var(--caixa); padding: 12px 14px; margin: 6px 0 16px; }
 .escalacao .setor { font-size: var(--t-corpo); line-height: 1.45; margin-top: 6px; font-weight: 600; }
-/* campinho em traço de jornal: o time ataca para cima */
-.campinho { position: relative; width: 100%; max-width: 460px; aspect-ratio: 3 / 4; margin: 10px auto 0; background: repeating-linear-gradient(180deg, #E2E1DB 0 12.5%, #DDDCD5 12.5% 25%); }
-.campinho .gramado { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #FFFFFF; stroke-width: 2; }
+/* campinho: grama com grão e faixas de corte; o time ataca para cima */
+.campinho { position: relative; width: 100%; max-width: 460px; aspect-ratio: 74 / 113; margin: 10px auto 0; background-color: #3B3D3A; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.6 0 0 0 -.62'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)' opacity='.34'/%3E%3C/svg%3E"), repeating-linear-gradient(180deg, rgba(255, 255, 255, .065) 0 10%, rgba(0, 0, 0, .07) 10% 20%); box-shadow: inset 0 0 46px rgba(0, 0, 0, .45); }
+.campinho .gramado { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: rgba(255, 255, 255, .78); stroke-width: 3; }
+.campinho .marcas { fill: rgba(255, 255, 255, .85); stroke: none; }
 .campinho ul { list-style: none; }
 .campinho li { position: absolute; transform: translate(-50%, -13px); width: 24%; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.campinho i { width: 26px; height: 26px; border-radius: 50%; background: #141414; border: 3px solid #FFFFFF; box-shadow: 0 0 0 1px #141414; }
-.campinho b { margin-top: 4px; padding: 2px 5px; background: var(--papel); border: 1px solid var(--linha); font: 700 11.5px/1.2 var(--fonte-sans); color: var(--titulo); }
+.campinho i { width: 26px; height: 26px; border-radius: 50%; background: #0D0D0D; border: 3px solid #FFFFFF; box-shadow: 0 2px 6px rgba(0, 0, 0, .55); }
+.campinho b { margin-top: 4px; padding: 2px 5px; background: var(--papel); box-shadow: 0 1px 4px rgba(0, 0, 0, .45); font: 700 11.5px/1.2 var(--fonte-sans); color: var(--titulo); }
 .campinho small { margin-top: 1px; padding: 1px 4px; background: var(--papel); font: italic 400 10px/1.2 var(--fonte-sans); color: var(--secoes); }
 .escalacao .aviso { margin-top: 10px; }
 .origem { font: 700 10px var(--fonte-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--secoes); white-space: nowrap; }

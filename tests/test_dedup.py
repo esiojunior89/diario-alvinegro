@@ -595,6 +595,11 @@ class Escalacao(unittest.TestCase):
         self.assertGreater(lugares["Hugo Souza"][1], lugares["Gustavo Henrique"][1])
         self.assertGreater(lugares["Breno Bidon"][1], lugares["Yuri Alberto"][1])
 
+    def test_campinho_tem_as_marcacoes_do_campo(self):
+        html = campo.desenhar(self.time)
+        for trecho in ('M30 565H710', 'r="91.5"', 'M168.4 40V205', 'M278.4 40V95', 'class="marcas"', "A14 14"):
+            self.assertIn(trecho, html)
+
     def test_campinho_mantem_as_alternativas_como_na_fonte(self):
         html = campo.desenhar(self.time)
         self.assertIn("<b>Yuri Alberto</b><small>(Memphis Depay)</small>", html)
