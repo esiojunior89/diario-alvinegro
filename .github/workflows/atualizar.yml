@@ -5,7 +5,7 @@ on:
     branches: [main]
   schedule:
     # a cada 15 minutos, fora da hora cheia (horário de pico, em que o GitHub mais atrasa)
-    - cron: "3,18,33,48 * * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:   # botão "Run workflow" na aba Actions
 
 permissions:
