@@ -715,6 +715,31 @@ class Gols(unittest.TestCase):
         sem_apoio["gols"][0]["minuto"] = "33"
         self.assertEqual(gols.validar(sem_apoio, self.texto)["gols"][0]["minuto"], "")
 
+    copinha = ("O Corinthians venceu o Atlético-MG de virada por 3 a 2, pela Copinha feminina.\n"
+               "⚽ Alice, aos 17' do 1ºT (Atlético-MG) ⚽ Dani, aos 51' do 1ºT (Corinthians) ⚽ Letícia, aos 8' do 2ºT "
+               "(Corinthians) ⚽ Amaral, aos 43' do 2ºT (Corinthians)\n"
+               "Alice abriu o placar. Dani empatou. Letícia virou. Minutos depois, Letícia voltou a marcar para "
+               "ampliar. No final, Amaral diminuiu a desvantagem do Atlético-MG.")
+
+    def jogo_da_copinha(self, time_do_amaral, minuto_da_segunda="43"):
+        lances = [("17' 1ºT", "Alice", "Atlético-MG"), ("51' 1ºT", "Dani", "Corinthians"),
+                  ("8' 2ºT", "Letícia", "Corinthians"), (minuto_da_segunda, "Letícia", "Corinthians"),
+                  ("43' 2ºT", "Amaral", time_do_amaral)]
+        return {"mandante": "Corinthians", "visitante": "Atlético-MG", "gols": [
+            {"minuto": m, "jogador": j, "time": t, "contra": False, "lance": f"Gol de {j} número {i}."}
+            for i, (m, j, t) in enumerate(lances)]}
+
+    def test_caso_real_placar_que_contradiz_a_materia_e_recusado(self):
+        self.assertEqual(gols.validar(self.jogo_da_copinha("Corinthians"), self.copinha), {})
+        certo = gols.validar(self.jogo_da_copinha("Atlético-MG"), self.copinha)
+        self.assertEqual(gols.placar(certo), (3, 2))
+        self.assertEqual(certo["gols"][2]["minuto"], "8' 2ºT")
+        self.assertEqual(certo["gols"][3]["minuto"], "", "o minuto 43 é de Amaral, não de Letícia")
+
+    def test_quem_diminui_tem_de_estar_perdendo_mesmo_sem_resultado_na_abertura(self):
+        sem_abertura = "Jogo da Copinha feminina.\n" + self.copinha.split("\n", 1)[1]
+        self.assertEqual(gols.validar(self.jogo_da_copinha("Corinthians"), sem_abertura), {})
+
     def test_materia_de_gols_e_relida_e_a_ia_so_e_chamada_quando_muda(self):
         chamadas, versao = [], {"texto": self.texto.split("\nAos 17")[0] * 2, "gols": 2}
 

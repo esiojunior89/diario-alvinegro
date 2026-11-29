@@ -123,7 +123,7 @@ class Pagina:
         # a escalação já copiada da matéria vale mais que uma lista de escalados feita pela IA,
         # e o placar substitui a lista de gols
         if m.lista_ia and not (m.escalacao and "escala" in m.lista_ia[0].lower()) \
-                and not (m.jogo and "gol" in m.lista_ia[0].lower()):
+                and "gol" not in m.lista_ia[0].lower():
             rotulo, itens = m.lista_ia
             blocos += (f'<section class="sinopse"><p class="fontes-rotulo">{escape(rotulo)}</p><ul>'
                        + "".join(f"<li>{escape(i)}</li>" for i in itens)

@@ -176,7 +176,7 @@ CARACTERES_POR_FONTE = 12000    # listas costumam vir no fim da matéria
 MINIMO_DE_MATERIAL = 350
 VERSAO_DAS_LISTAS = 1
 VERSAO_DAS_ASPAS = 1
-VERSAO_DOS_GOLS = 1
+VERSAO_DOS_GOLS = 2
 FONTES_RESERVA = 3              # outras fontes tentadas se a principal não abrir
 PROMETE_LISTA = re.compile(r"(?i)escala|relacionad|desfalqu|pendurad|chapas|prov[aá]vel time|"
                            r"candidatos|veja os|confira os|tabela|datas")
@@ -195,12 +195,14 @@ Responda em português do Brasil, com três campos:
 Regras:
 - explique, não apenas anuncie: em vez de "fulano falou sobre o assunto", diga a posição dele, o
   motivo que ele deu e o contexto que a reportagem traz;
+- confira o placar: os gols de cada time têm de somar o resultado informado. "Diminuiu" ou
+  "descontou" é sempre o time que estava perdendo;
 - gols: se a reportagem narra os gols de uma partida, preencha mandante, visitante e gols com TODOS
   os gols citados, na ordem em que saíram. Em cada gol: jogador (quem tocou por último), time (o que
   GANHOU o gol; num gol contra é o adversário de quem tocou), contra (verdadeiro se foi contra), lance
   (como saiu, com suas palavras, até 150 caracteres) e minuto (só o número, como "9"; se o texto
   disser "cinco minutos depois", some ao gol anterior; nos acréscimos escreva "acréscimos"; se não
-  souber, deixe vazio). Não diga em que tempo foi se o texto não disser. Sem gols, lista vazia e
+  souber, deixe vazio). Se o texto informar o tempo, escreva como "8' 2ºT". Não diga em que tempo foi se o texto não disser. Sem gols, lista vazia e
   mandante e visitante vazios;
 - aspas: quando a reportagem tiver falas, escolha até 3 que mais ajudam a entender a matéria,
   começando pela que explica o título. Copie cada fala EXATAMENTE como está entre aspas ou após o
@@ -403,7 +405,8 @@ def _sem_aspas_ainda(estado):
 def jogo_salvo(cache, url):
     """(dados dos gols, instante em que a reportagem foi lida)."""
     estado = cache.get(url, {})
-    return estado.get("jogo") or {}, estado.get("lido_em", 0)
+    atual = estado.get("gols_v") == VERSAO_DOS_GOLS      # placar de regras antigas não aparece
+    return (estado.get("jogo") or {}) if atual else {}, estado.get("lido_em", 0)
 
 
 def lista_salva(cache, url):
@@ -552,8 +555,12 @@ def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_
             recusadas += 1
             if anterior:                    # a nova versão reprovou: fica a que já estava no ar
                 falhas = anterior.get("falhas_aspas", 0) + 1
-                cache[n.url] = {**anterior, "falhas_aspas": falhas,
-                                **({"aspas_v": VERSAO_DAS_ASPAS} if falhas >= TENTATIVAS_POR_NOTICIA else {})}
+                cache[n.url] = {**anterior, "falhas_aspas": falhas}
+                if falhas >= TENTATIVAS_POR_NOTICIA:    # desiste: não paga de novo em toda atualização
+                    if anterior.get("gols_v") != VERSAO_DOS_GOLS or anterior.get("texto_lido") != marca:
+                        cache[n.url]["jogo"] = {}
+                    cache[n.url].update(aspas_v=VERSAO_DAS_ASPAS, gols_v=VERSAO_DOS_GOLS, texto_lido=marca,
+                                        falhas_aspas=0)
     if not recusadas:
         return ""
     detalhe = ", ".join(f"{motivo}: {total}" for motivo, total in motivos.most_common())

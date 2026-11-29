@@ -33,21 +33,66 @@ def _valores_citados(texto):
     return {int(d) for d in re.findall(r"\d+", t)} | {NUMEROS[p] for p in re.findall(r"[a-z]+", t) if p in NUMEROS}
 
 
-def _minuto(bruto, texto, anterior):
-    """Devolve o minuto só se a reportagem o sustentar (inclusive 'cinco minutos depois')."""
+def _trechos_do_jogador(jogador, texto, outros):
+    """Frases que falam do jogador, mais a anterior quando ela não é sobre outro goleador."""
+    partes = [s for s in re.split(r"(?<=[.!?])\s+|\n|(?=⚽)", texto) if s.strip()]
+    nomes = [p for p in chave_titulo(jogador).split() if len(p) >= 3]
+    cita = lambda trecho, lista: any(f" {x} " in f" {chave_titulo(trecho)} " for x in lista)
+    de_outros = [p for o in outros for p in chave_titulo(o).split() if len(p) >= 3 and p not in nomes]
+    achados = []
+    for i, trecho in enumerate(partes):
+        if cita(trecho, nomes):
+            achados.append(trecho)
+            if i and not trecho.lstrip().startswith("⚽") and not partes[i - 1].lstrip().startswith("⚽") \
+                    and not cita(partes[i - 1], de_outros):
+                achados.append(partes[i - 1])
+    return " . ".join(achados)
+
+
+def _minuto(bruto, texto, anterior, jogador="", outros=()):
+    """Devolve o minuto só se o trecho sobre aquele jogador o sustentar (inclusive 'cinco minutos depois')."""
     bruto = " ".join(str(bruto or "").split()).lower().rstrip("'’ ")
-    if "acr" in normalizar(bruto):
-        return "acréscimos" if "acrescimo" in normalizar(texto) else ""
-    achado = re.fullmatch(r"(\d{1,3})(?:\+(\d{1,2}))?(?:\s*(?:min|minutos?))?", bruto)
+    trecho = _trechos_do_jogador(jogador, texto, outros) if jogador else texto
+    if "acr" in normalizar(bruto) and not re.match(r"\d", bruto):
+        return "acréscimos" if "acrescimo" in normalizar(trecho) else ""
+    achado = re.fullmatch(r"(\d{1,3})(?:\+(\d{1,2}))?\s*(?:['’]|min(?:utos?)?)?\s*(?:(?:do )?([12])\s*[ºo°]?\s*(?:t|tempo))?",
+                          bruto)
     if not achado:
         return ""
-    valor = int(achado.group(1))
-    citados = _valores_citados(texto)
+    valor, tempo = int(achado.group(1)), achado.group(3)
     depois = {NUMEROS.get(x, int(x) if x.isdigit() else -999)
-              for x in re.findall(r"([a-z]+|\d+) minutos? depois", normalizar(texto))}
-    if valor in citados or (anterior is not None and valor - anterior in depois):
-        return f"{valor}'" + (f"+{achado.group(2)}" if achado.group(2) else "")
-    return ""
+              for x in re.findall(r"([a-z]+|\d+) minutos? depois", normalizar(trecho))}
+    if valor not in _valores_citados(trecho) and not (anterior is not None and valor - anterior in depois):
+        return ""
+    saida = f"{valor}'" + (f"+{achado.group(2)}" if achado.group(2) else "")
+    if tempo and re.search(rf"\b{tempo}\s*[ºo°]?\s*(?:t\b|tempo)", normalizar(trecho.replace("º", "o"))):
+        saida += f" {tempo}ºT"
+    return saida
+
+
+def resultado_informado(texto, titulo=""):
+    """Placar escrito no título ou na abertura (ex.: 'venceu ... por 3 a 2'), ou None."""
+    abertura = next((linha for linha in texto.split("\n") if linha.strip()), "")
+    t = normalizar(titulo + " . " + abertura)
+    achado = (re.search(r"\b(?:venc\w+|golei\w+|bat[eu]\w*|perd\w+|empat\w+)\b[^.]{0,130}?\b(?:por|em) "
+                        r"(\d{1,2}) ?(?:a|x) ?(\d{1,2})\b", t)
+              or re.search(r"\b(\d{1,2}) ?x ?(\d{1,2})\b", normalizar(titulo)))
+    return tuple(sorted((int(achado.group(1)), int(achado.group(2))))) if achado else None
+
+
+def _diminuiu_quem_perdia(gols, texto):
+    """'Diminuir' e 'descontar' só fazem sentido para o time que estava atrás."""
+    saldo = {"mandante": 0, "visitante": 0}
+    for gol in gols:
+        outro = "visitante" if gol["lado"] == "mandante" else "mandante"
+        nome = chave_titulo(gol["jogador"]).split()[-1]
+        frases_dele = [chave_titulo(s) for s in re.split(r"(?<=[.!?])\s+|\n", texto)]
+        diz_que_diminuiu = re.search(r"\b(diminui|diminuiu|desconta|descontou)\b", normalizar(gol["lance"])) or any(
+            re.search(rf"\b{nome} (diminui|diminuiu|desconta|descontou)\b", s) for s in frases_dele)
+        if diz_que_diminuiu and saldo[gol["lado"]] >= saldo[outro]:
+            return False
+        saldo[gol["lado"]] += 1
+    return True
 
 
 def _citado(nome, fonte):
@@ -72,7 +117,8 @@ def validar(resposta, texto, titulo=""):
                 else "visitante" if chave_titulo(time) == chave_titulo(visitante) else "")
         if not lado or not _citado(jogador, fonte):
             return {}          # um gol duvidoso invalida o placar inteiro: melhor não mostrar
-        minuto = _minuto(item.get("minuto"), texto, anterior)
+        minuto = _minuto(item.get("minuto"), texto, anterior, jogador,
+                         [str(x.get("jogador", "")) for x in itens])
         if minuto[:1].isdigit():
             anterior = int(re.match(r"\d+", minuto).group(0))
         lance = " ".join(str(item.get("lance", "")).split())
@@ -80,7 +126,13 @@ def validar(resposta, texto, titulo=""):
                      "lance": lance if len(lance) <= MAX_LANCE else ""})
     if len({(g["jogador"], g["minuto"], g["lance"]) for g in gols}) != len(gols):
         return {}              # o mesmo gol contado duas vezes
-    return {"mandante": mandante, "visitante": visitante, "gols": gols}
+    dados = {"mandante": mandante, "visitante": visitante, "gols": gols}
+    informado = resultado_informado(texto, titulo)
+    if informado and tuple(sorted(placar(dados))) != informado:
+        return {}              # o placar calculado contradiz o resultado escrito na matéria
+    if not _diminuiu_quem_perdia(gols, texto):
+        return {}
+    return dados
 
 
 def placar(dados):
