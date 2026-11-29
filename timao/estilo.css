@@ -148,6 +148,17 @@ html:has(dialog[open]) { overflow: hidden; }
 .campinho b { margin-top: 5px; font: 700 12.5px/1.2 var(--fonte-sans); color: #FFFFFF; text-shadow: 0 1px 2px rgba(0, 0, 0, .95), 0 0 5px rgba(0, 0, 0, .85); }
 .campinho small { margin-top: 2px; font: italic 400 11px/1.2 var(--fonte-sans); color: rgba(255, 255, 255, .88); text-shadow: 0 1px 2px rgba(0, 0, 0, .95), 0 0 5px rgba(0, 0, 0, .85); }
 .escalacao .aviso { margin-top: 10px; }
+.placar { border: 1px solid var(--fio-cabecalho); background: var(--caixa); padding: 14px; margin: 6px 0 16px; }
+.placar .resultado { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--fio-cabecalho); }
+.placar .resultado span { font: 700 13px/1.2 var(--fonte-sans); text-transform: uppercase; letter-spacing: .04em; color: var(--titulo); }
+.placar .resultado span:first-child { text-align: right; }
+.placar .resultado strong { font: 700 34px/1 var(--fonte-titulo); color: var(--titulo); white-space: nowrap; }
+.placar ol { list-style: none; }
+.placar li { display: grid; grid-template-columns: 62px 1fr; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--linha); }
+.placar .minuto { font: 700 13px/1.4 var(--fonte-sans); color: var(--titulo); }
+.placar li b { font: 700 var(--t-corpo)/1.35 var(--fonte-texto); color: var(--titulo); }
+.placar li p { font-size: 14px; line-height: 1.4; margin-top: 2px; color: var(--linha-fina); }
+.placar .aviso { margin-top: 10px; }
 .origem { font: 700 10px var(--fonte-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--secoes); white-space: nowrap; }
 .aviso { font: italic 400 var(--t-assinatura)/1.35 var(--fonte-sans); color: var(--legenda); margin-top: 4px; }
 .leitor-materia .fontes { margin-top: 16px; border-top: 1px solid var(--fio-cabecalho); padding-top: 12px; }

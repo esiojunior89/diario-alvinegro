@@ -40,6 +40,11 @@ Os pontos principais têm dois níveis:
 aproximadas: seguem os setores separados por `;` e a ordem direita-esquerda do texto. Se não der
 para posicionar os 11, aparece a lista em texto.
 
+**Placar e gols:** matérias de gols e de tempo real são relidas a cada atualização, e a IA só é
+chamada se o texto mudar (`timao/gols.py`). O placar é calculado pelos gols citados; jogador não
+citado derruba o painel. Não é tempo real: só muda quando o site é publicado de novo, e o código não
+consegue saber se a reportagem deixou de citar algum gol.
+
 **O que disseram:** a IA escolhe até 3 falas; o código só aceita as que estão na reportagem com as
 mesmas palavras, como citação e sem corte no meio da frase (`timao/aspas.py`), com o nome do autor
 citado perto. Isso não garante que a fala foi atribuída à pessoa certa quando várias falam.

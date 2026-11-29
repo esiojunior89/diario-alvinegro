@@ -30,6 +30,8 @@ class Materia:
     lista_ia: tuple = ()     # outras listas prometidas pelo título (rótulo, itens)
     fonte_resumo: str = ""   # veículo lido pela IA, se não for o principal
     aspas: tuple = ()        # ((fala, autor), ...) conferidas na reportagem
+    jogo: dict = None        # placar e gols de matéria de jogo
+    jogo_lido_em: float = 0
     trechos: tuple = ()      # frases-chave da matéria principal (sem custo)
 
 

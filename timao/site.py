@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from html import escape
 
 from .campo import desenhar as desenhar_campo
+from .gols import placar as calcular_placar
 from .sinopse import juntar_pontos
 
 BRASILIA = timezone(timedelta(hours=-3))
@@ -110,7 +111,7 @@ class Pagina:
 
     def listas(self, m):
         """O que o leitor quer inteiro: a escalação e as listas prometidas pelo título."""
-        blocos = ""
+        blocos = self.placar(m)
         if m.escalacao:
             rotulo, time, veiculo = m.escalacao
             campo = desenhar_campo(time.rstrip("."))
@@ -119,8 +120,10 @@ class Pagina:
             posicoes = " Posições aproximadas, pela ordem do texto." if campo else ""
             blocos += (f'<section class="escalacao"><p class="fontes-rotulo">{escape(rotulo)}</p>{corpo}'
                        f'<p class="aviso">Escalação publicada por {escape(self.veiculos[veiculo]["nome"])}.{posicoes}</p></section>')
-        # a escalação já copiada da matéria vale mais que uma lista de escalados feita pela IA
-        if m.lista_ia and not (m.escalacao and "escala" in m.lista_ia[0].lower()):
+        # a escalação já copiada da matéria vale mais que uma lista de escalados feita pela IA,
+        # e o placar substitui a lista de gols
+        if m.lista_ia and not (m.escalacao and "escala" in m.lista_ia[0].lower()) \
+                and not (m.jogo and "gol" in m.lista_ia[0].lower()):
             rotulo, itens = m.lista_ia
             blocos += (f'<section class="sinopse"><p class="fontes-rotulo">{escape(rotulo)}</p><ul>'
                        + "".join(f"<li>{escape(i)}</li>" for i in itens)
@@ -134,6 +137,26 @@ class Pagina:
         olhos = "".join(f"<figure class=olho><blockquote>“{escape(fala)}”</blockquote>"
                         f"<figcaption>{escape(autor)}</figcaption></figure>" for fala, autor in m.aspas)
         return f'<div class="falas"><p class="fontes-rotulo">O que disseram</p>{olhos}</div>'
+
+    def placar(self, m):
+        """Placar calculado pelos gols citados, com o horário em que a reportagem foi lida."""
+        if not m.jogo:
+            return ""
+        casa, fora = calcular_placar(m.jogo)
+        times = {"mandante": m.jogo["mandante"], "visitante": m.jogo["visitante"]}
+        linhas = "".join(
+            f'<li><span class="minuto">{escape(g["minuto"] or "—")}</span><div>'
+            f'<b>{escape(g["jogador"])}</b> <span class="origem">{"gol contra · " if g["contra"] else ""}'
+            f'gol do {escape(times[g["lado"]])}</span>'
+            + (f'<p>{escape(g["lance"])}</p>' if g["lance"] else "") + "</div></li>"
+            for g in m.jogo["gols"])
+        lido = datetime.fromtimestamp(m.jogo_lido_em or self.agora, BRASILIA).strftime("%Hh%M")
+        lida = m.fonte_resumo if m.fonte_resumo in self.veiculos else m.principal.veiculo
+        return (f'<section class="placar"><p class="resultado"><span>{escape(times["mandante"])}</span>'
+                f'<strong>{casa} x {fora}</strong><span>{escape(times["visitante"])}</span></p>'
+                f"<ol>{linhas}</ol>"
+                f'<p class="aviso">Placar pelos gols citados por {escape(self.veiculos[lida]["nome"])} na leitura '
+                f"das {lido}. Não é tempo real. Montado por inteligência artificial: confira no original.</p></section>")
 
     def sinopse(self, m, abertura):
         if m.resumo_ia:

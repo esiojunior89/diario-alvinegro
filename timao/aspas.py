@@ -18,7 +18,17 @@ def _normalizar(texto):
 
 
 def _limpar(fala):
-    return _normalizar(fala).strip().strip('"—–- ').strip()
+    fala = _normalizar(fala).strip().strip('"—–- ').strip()
+    # corta o crédito do repórter que veio grudado:  fala", afirmou.   |   fala — disse Fulano
+    fala = re.sub(r'"\s*[,.]?\s+[a-zà-ú].*$', "", fala)
+    fala = re.sub(r"\s+[—–]\s+(?:disse|afirmou|declarou|contou|explicou|completou|finalizou|avisou)\b.*$", "", fala)
+    return fala.rstrip().rstrip('".').rstrip() + ("." if re.search(r'\."?$', fala) else "")
+
+
+def arrumar(fala):
+    """Fala pronta para exibir, terminada em pontuação."""
+    limpa = _limpar(fala)
+    return limpa if not limpa or limpa[-1] in ".!?" else limpa + "."
 
 
 def _posicao_conferida(fala, fonte):

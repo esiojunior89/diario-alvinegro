@@ -5,6 +5,7 @@ Com --resumos-ia: o Claude lê a matéria principal e escreve introdução, part
 Em nenhum caso o texto da reportagem é copiado para o site.
 """
 import concurrent.futures as cf
+import hashlib
 import html
 import json
 import os
@@ -13,7 +14,7 @@ from collections import Counter
 from datetime import datetime, timezone
 
 from .coletor import baixar, limpar_html
-from . import aspas
+from . import aspas, gols
 from .texto import chave_titulo, termos
 
 MAX_PONTOS = 5
@@ -175,6 +176,7 @@ CARACTERES_POR_FONTE = 12000    # listas costumam vir no fim da matéria
 MINIMO_DE_MATERIAL = 350
 VERSAO_DAS_LISTAS = 1
 VERSAO_DAS_ASPAS = 1
+VERSAO_DOS_GOLS = 1
 FONTES_RESERVA = 3              # outras fontes tentadas se a principal não abrir
 PROMETE_LISTA = re.compile(r"(?i)escala|relacionad|desfalqu|pendurad|chapas|prov[aá]vel time|"
                            r"candidatos|veja os|confira os|tabela|datas")
@@ -193,6 +195,13 @@ Responda em português do Brasil, com três campos:
 Regras:
 - explique, não apenas anuncie: em vez de "fulano falou sobre o assunto", diga a posição dele, o
   motivo que ele deu e o contexto que a reportagem traz;
+- gols: se a reportagem narra os gols de uma partida, preencha mandante, visitante e gols com TODOS
+  os gols citados, na ordem em que saíram. Em cada gol: jogador (quem tocou por último), time (o que
+  GANHOU o gol; num gol contra é o adversário de quem tocou), contra (verdadeiro se foi contra), lance
+  (como saiu, com suas palavras, até 150 caracteres) e minuto (só o número, como "9"; se o texto
+  disser "cinco minutos depois", some ao gol anterior; nos acréscimos escreva "acréscimos"; se não
+  souber, deixe vazio). Não diga em que tempo foi se o texto não disser. Sem gols, lista vazia e
+  mandante e visitante vazios;
 - aspas: quando a reportagem tiver falas, escolha até 3 que mais ajudam a entender a matéria,
   começando pela que explica o título. Copie cada fala EXATAMENTE como está entre aspas ou após o
   travessão, em frases inteiras (no máximo 320 caracteres cada), sem corrigir, juntar ou resumir.
@@ -222,10 +231,19 @@ ESQUEMA = {"type": "object",
            "properties": {**{campo: {"type": "string"} for campo in LIMITES},
                           "lista_titulo": {"type": "string"},
                           "lista": {"type": "array", "items": {"type": "string"}},
+                          "mandante": {"type": "string"}, "visitante": {"type": "string"},
+                          "gols": {"type": "array", "items": {
+                              "type": "object",
+                              "properties": {"minuto": {"type": "string"}, "jogador": {"type": "string"},
+                                             "time": {"type": "string"}, "contra": {"type": "boolean"},
+                                             "lance": {"type": "string"}},
+                              "required": ["minuto", "jogador", "time", "contra", "lance"],
+                              "additionalProperties": False}},
                           "aspas": {"type": "array", "items": {
                               "type": "object", "properties": {"fala": {"type": "string"}, "autor": {"type": "string"}},
                               "required": ["fala", "autor"], "additionalProperties": False}}},
-           "required": [*LIMITES, "lista_titulo", "lista", "aspas"], "additionalProperties": False}
+           "required": [*LIMITES, "lista_titulo", "lista", "mandante", "visitante", "gols", "aspas"],
+           "additionalProperties": False}
 MAX_ITENS_DA_LISTA = 40
 
 
@@ -344,7 +362,8 @@ def _resumir(cliente, material, motivos, uso):
     resposta = _pedir(cliente, material)
     resumo = validar(resposta, material, primeira)
     if resumo:
-        return resumo, validar_lista(resposta, material), aspas.validar(resposta.get("aspas"), material)
+        return (resumo, validar_lista(resposta, material), aspas.validar(resposta.get("aspas"), material),
+                gols.validar(resposta, material))
     uso["chamadas"] += 1
     correcao = (f"\n\n(Sua resposta anterior foi reprovada por: {', '.join(primeira)}. Refaça com frases "
                 "bem mais curtas: introducao até 70 caracteres, principal em duas frases curtas somando até "
@@ -353,7 +372,8 @@ def _resumir(cliente, material, motivos, uso):
     resumo = validar(resposta, material, motivos)
     if not resumo:
         return None
-    return resumo, validar_lista(resposta, material), aspas.validar(resposta.get("aspas"), material)
+    return (resumo, validar_lista(resposta, material), aspas.validar(resposta.get("aspas"), material),
+            gols.validar(resposta, material))
 
 
 def resumo_salvo(cache, url, revisao=0):
@@ -370,12 +390,20 @@ def fonte_do_resumo(cache, url):
 
 
 def aspas_salvas(cache, url):
-    return tuple(tuple(f) for f in cache.get(url, {}).get("aspas", []))
+    # a limpeza também vale para o que já estava salvo
+    falas = ((aspas.arrumar(f), autor) for f, autor in cache.get(url, {}).get("aspas", []))
+    return tuple((f, autor) for f, autor in falas if f)
 
 
 def _sem_aspas_ainda(estado):
     return ("resumo" in estado and estado.get("v") == VERSAO
             and estado.get("aspas_v") != VERSAO_DAS_ASPAS)
+
+
+def jogo_salvo(cache, url):
+    """(dados dos gols, instante em que a reportagem foi lida)."""
+    estado = cache.get(url, {})
+    return estado.get("jogo") or {}, estado.get("lido_em", 0)
 
 
 def lista_salva(cache, url):
@@ -460,7 +488,14 @@ def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_
             estado = {}
         if anterior:
             estado = {}
-        if m.ao_vivo or "resumo" in estado or estado.get("tentativas", 0) >= TENTATIVAS_POR_NOTICIA:
+        viva = gols.materia_viva(n.titulo)
+        if viva or (gols.pede_placar(n.titulo) and estado.get("gols_v") != VERSAO_DOS_GOLS and "resumo" in estado):
+            # matéria de jogo muda: relê sempre; a IA só é chamada se o texto tiver mudado
+            if "resumo" in estado:
+                anterior = estado
+            estado = {k: v for k, v in estado.items() if k in ("texto_lido", "tentativas", "rodada")
+                      and "resumo" not in cache.get(n.url, {})}
+        if (m.ao_vivo and not viva) or "resumo" in estado or estado.get("tentativas", 0) >= TENTATIVAS_POR_NOTICIA:
             continue
         if feitas >= limite:
             break
@@ -475,7 +510,14 @@ def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_
                 break
         else:
             continue  # pouco material: melhor não resumir do que inventar
-        if anterior and not aspas.tem_citacao(texto):
+        marca = hashlib.sha1(texto.encode()).hexdigest()[:16]
+        if viva:
+            guardado = cache.get(n.url, {})
+            if guardado.get("texto_lido") == marca and guardado.get("gols_v") == VERSAO_DOS_GOLS:
+                continue                    # nada mudou na reportagem: nenhuma chamada
+            if guardado.get("texto_lido") != marca:
+                estado = {}                 # texto novo zera as tentativas
+        elif anterior and not aspas.tem_citacao(texto) and not gols.pede_placar(n.titulo):
             anterior["aspas_v"] = VERSAO_DAS_ASPAS  # não há falas: não gasta uma chamada
             continue
         material = f"Título: {lida.titulo}\n\nReportagem:\n{texto}"
@@ -499,11 +541,13 @@ def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_
             resumo = None
             motivos["recusa ou resposta incompleta"] += 1
         if resumo:
-            texto_do_resumo, lista, falas = resumo
+            texto_do_resumo, lista, falas, jogo = resumo
             cache[n.url] = {"resumo": list(texto_do_resumo), "v": VERSAO, "listas": VERSAO_DAS_LISTAS,
                             "lista": [lista[0], list(lista[1])] if lista else [], "fonte": lida.veiculo,
                             "revisao": revisao, "aspas": [list(f) for f in falas],
-                            "aspas_v": VERSAO_DAS_ASPAS}
+                            "aspas_v": VERSAO_DAS_ASPAS, "gols_v": VERSAO_DOS_GOLS, "texto_lido": marca,
+                            "jogo": jogo if gols.pede_placar(n.titulo) else {},
+                            "lido_em": datetime.now(timezone.utc).timestamp()}
         else:
             recusadas += 1
             if anterior:                    # a nova versão reprovou: fica a que já estava no ar

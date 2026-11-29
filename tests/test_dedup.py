@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from timao import aspas, campo, coletor, datas, dedup, edicao, escalacao, facetas, juiz_ia, saude, sinopse, site
+from timao import aspas, campo, coletor, datas, dedup, edicao, escalacao, facetas, gols, juiz_ia, saude, sinopse, site
 from timao.bloqueio import Bloqueio
 from timao.modelo import Noticia
 
@@ -684,6 +684,73 @@ class Aspas(unittest.TestCase):
         pagina = site.Pagina(CONFIG, [materia], set(), AGORA).html()
         self.assertIn("O que disseram", pagina)
         self.assertIn("“Uma fala conferida.”", pagina)
+
+
+class Gols(unittest.TestCase):
+    """Caso real: matéria de gols atualizada durante Corinthians x Grêmio."""
+    texto = ("O Corinthians enfrenta o Grêmio neste domingo.\n"
+             "O primeiro gol do jogo foi marcado aos nove minutos de jogo pelo Corinthians. Yuri Alberto recebeu "
+             "cruzamento de Kaio César e bateu rasteiro. Cinco minutos depois, foi a vez de Kaio marcar e fazer 2 a 0.\n"
+             "Aos 17 minutos, Balbuena pegou errado na bola e acabou encobrindo o goleiro, fazendo 3 a 0. "
+             "Nos acréscimos, Francis Amuzu diminuiu após rebote de Hugo Souza.")
+
+    def resposta(self, quantos=4):
+        todos = [("9", "Yuri Alberto", "Corinthians", False), ("14", "Kaio César", "Corinthians", False),
+                 ("17", "Balbuena", "Corinthians", True), ("acréscimos", "Francis Amuzu", "Grêmio", False)]
+        return {"mandante": "Corinthians", "visitante": "Grêmio", "gols": [
+            {"minuto": m, "jogador": j, "time": t, "contra": c, "lance": f"Lance de {j}."}
+            for m, j, t, c in todos[:quantos]]}
+
+    def test_quatro_gols_minutos_gol_contra_e_placar(self):
+        jogo = gols.validar(self.resposta(), self.texto)
+        self.assertEqual(gols.placar(jogo), (3, 1))
+        self.assertEqual([g["minuto"] for g in jogo["gols"]], ["9'", "14'", "17'", "acréscimos"])
+        self.assertTrue(jogo["gols"][2]["contra"])
+
+    def test_jogador_inventado_derruba_o_placar_e_minuto_sem_apoio_some(self):
+        errado = self.resposta()
+        errado["gols"][0]["jogador"] = "Romero"
+        self.assertEqual(gols.validar(errado, self.texto), {})
+        sem_apoio = self.resposta(1)
+        sem_apoio["gols"][0]["minuto"] = "33"
+        self.assertEqual(gols.validar(sem_apoio, self.texto)["gols"][0]["minuto"], "")
+
+    def test_materia_de_gols_e_relida_e_a_ia_so_e_chamada_quando_muda(self):
+        chamadas, versao = [], {"texto": self.texto.split("\nAos 17")[0] * 2, "gols": 2}
+
+        def create(**k):
+            chamadas.append(1)
+            corpo = {"introducao": "Gols do jogo.", "principal": "O Corinthians saiu na frente.",
+                     "encerramento": "", "lista_titulo": "", "lista": [], "aspas": [],
+                     **self.resposta(versao["gols"])}
+            return SimpleNamespace(stop_reason="end_turn",
+                                   content=[SimpleNamespace(type="text", text=json.dumps(corpo))])
+
+        cliente = SimpleNamespace(messages=SimpleNamespace(create=create))
+        grupos, _ = dedup.agrupar([n("lance", "Veja gols em Corinthians x Grêmio: Kaio amplia")], VEICULOS)
+        materias = edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
+        url, cache = materias[0].principal.url, {}
+        rodar = lambda: sinopse.gerar_com_ia(materias, cache, cliente, ler=lambda u: versao["texto"], dia="hoje")
+        rodar()
+        rodar()
+        self.assertEqual((len(chamadas), gols.placar(sinopse.jogo_salvo(cache, url)[0])), (1, (2, 0)))
+        versao.update(texto=self.texto, gols=4)
+        rodar()
+        rodar()
+        self.assertEqual((len(chamadas), gols.placar(sinopse.jogo_salvo(cache, url)[0])), (2, (3, 1)))
+
+    def test_modal_mostra_placar_e_gols(self):
+        grupos, _ = dedup.agrupar([n("lance", "Veja gols em Corinthians x Grêmio")], VEICULOS)
+        [materia] = edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
+        materia.jogo, materia.jogo_lido_em = gols.validar(self.resposta(), self.texto), AGORA
+        pagina = site.Pagina(CONFIG, [materia], set(), AGORA).html()
+        for trecho in ("<strong>3 x 1</strong>", "Francis Amuzu", "gol contra · gol do Corinthians", "Não é tempo real"):
+            self.assertIn(trecho, pagina)
+
+    def test_fala_sem_o_credito_do_reporter(self):
+        for suja in ('Não passa pela minha cabeça", afirmou.', 'Não passa pela minha cabeça".',
+                     "Não passa pela minha cabeça — disse Janikian."):
+            self.assertEqual(aspas.arrumar(suja), "Não passa pela minha cabeça.", suja)
 
 
 class JuizIA(unittest.TestCase):
