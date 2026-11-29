@@ -29,6 +29,7 @@ class Materia:
     escalacao: tuple = ()    # (rótulo, time completo, veículo)
     lista_ia: tuple = ()     # outras listas prometidas pelo título (rótulo, itens)
     fonte_resumo: str = ""   # veículo lido pela IA, se não for o principal
+    aspas: tuple = ()        # ((fala, autor), ...) conferidas na reportagem
     trechos: tuple = ()      # frases-chave da matéria principal (sem custo)
 
 

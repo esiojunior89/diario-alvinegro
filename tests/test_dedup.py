@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from timao import campo, coletor, datas, dedup, edicao, escalacao, facetas, juiz_ia, saude, sinopse, site
+from timao import aspas, campo, coletor, datas, dedup, edicao, escalacao, facetas, juiz_ia, saude, sinopse, site
 from timao.bloqueio import Bloqueio
 from timao.modelo import Noticia
 
@@ -635,6 +635,55 @@ class Escalacao(unittest.TestCase):
         base = {"lista_titulo": "Desfalques", "lista": ["Gabriel Paulista", "Zakaria Labyad", "Kayke"]}
         self.assertEqual(sinopse.validar_lista(base, self.materia)[1], tuple(base["lista"]))
         self.assertEqual(sinopse.validar_lista({**base, "lista": ["Gabriel Paulista", "Romário"]}, self.materia), ())
+
+
+class Aspas(unittest.TestCase):
+    materia = ("Eleito presidente, Sérgio Janikian evitou falar sobre rebaixamento.\n"
+               "“Não vou falar de rebaixamento porque isso não passa pela minha cabeça. Entendo ser um momento "
+               "delicado esportivamente, mas os jogadores são capazes de reverter esse quadro”, afirmou.\n"
+               "— Gosto muito do elenco e vamos trabalhar juntos até o fim — disse Seedorf.\n"
+               "O dirigente assume o cargo em janeiro e promete auditoria nas contas do clube.")
+
+    def validar(self, fala, autor="Sérgio Janikian"):
+        return aspas.validar([{"fala": fala, "autor": autor}], self.materia)
+
+    def test_fala_igual_a_da_reportagem_e_aceita(self):
+        self.assertEqual(self.validar('"Não vou falar de rebaixamento porque isso não passa pela minha cabeça."'),
+                         [("Não vou falar de rebaixamento porque isso não passa pela minha cabeça.", "Sérgio Janikian")])
+        self.assertTrue(self.validar("Gosto muito do elenco e vamos trabalhar juntos até o fim", "Seedorf"))
+
+    def test_fala_inventada_alterada_ou_cortada_e_recusada(self):
+        for fala in ("Vamos evitar o rebaixamento custe o que custar neste ano.",
+                     "Não vou falar de rebaixamento porque isso não me preocupa.",
+                     "falar de rebaixamento porque isso não passa pela minha cabeça",
+                     "Não vou falar de rebaixamento porque isso"):
+            self.assertEqual(self.validar(fala), [], fala)
+
+    def test_frase_do_reporter_e_autor_ausente_sao_recusados(self):
+        self.assertEqual(self.validar("O dirigente assume o cargo em janeiro e promete auditoria nas contas do clube."), [])
+        self.assertEqual(self.validar("Entendo ser um momento delicado esportivamente, mas os jogadores são capazes "
+                                      "de reverter esse quadro", "Memphis"), [])
+
+    def test_resumo_antigo_ganha_falas_sem_sumir_se_a_nova_tentativa_falhar(self):
+        grupos, _ = dedup.agrupar([n("ge", "Presidente fala sobre o momento")], VEICULOS)
+        materias = edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
+        url = materias[0].principal.url
+        cache = {url: {"v": sinopse.VERSAO, "listas": sinopse.VERSAO_DAS_LISTAS, "resumo": ["a.", "b.", ""],
+                       "rodada": sinopse.RODADA_DE_TENTATIVAS}}
+        recusa = SimpleNamespace(messages=SimpleNamespace(
+            create=lambda **k: SimpleNamespace(stop_reason="refusal", content=[])))
+        for _ in range(3):
+            sinopse.gerar_com_ia(materias, cache, recusa, ler=lambda u: self.materia * 2, dia="hoje")
+            self.assertEqual(sinopse.resumo_salvo(cache, url), ("a.", "b.", ""))
+        self.assertEqual(cache[url]["aspas_v"], sinopse.VERSAO_DAS_ASPAS, "para de tentar")
+
+    def test_modal_mostra_as_falas(self):
+        grupos, _ = dedup.agrupar([n("ge", "Presidente fala sobre o momento")], VEICULOS)
+        [materia] = edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
+        materia.resumo_ia, materia.aspas = ("Intro.", "Principal.", ""), (("Uma fala conferida.", "Janikian"),)
+        pagina = site.Pagina(CONFIG, [materia], set(), AGORA).html()
+        self.assertIn("O que disseram", pagina)
+        self.assertIn("“Uma fala conferida.”", pagina)
 
 
 class JuizIA(unittest.TestCase):

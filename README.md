@@ -40,6 +40,10 @@ Os pontos principais têm dois níveis:
 aproximadas: seguem os setores separados por `;` e a ordem direita-esquerda do texto. Se não der
 para posicionar os 11, aparece a lista em texto.
 
+**O que disseram:** a IA escolhe até 3 falas; o código só aceita as que estão na reportagem com as
+mesmas palavras, como citação e sem corte no meio da frase (`timao/aspas.py`), com o nome do autor
+citado perto. Isso não garante que a fala foi atribuída à pessoa certa quando várias falam.
+
 **Listas completas:** em matéria de escalação, os 11 nomes são copiados da reportagem (sem IA e sem
 limite de caracteres, `timao/escalacao.py`). Outras listas prometidas no título (relacionados,
 desfalques, pendurados) vêm da IA num campo à parte; todos os itens precisam estar na matéria, mas

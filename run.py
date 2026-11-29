@@ -103,11 +103,14 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
         if resumo and not any(bloqueio.titulo_do_rival(parte) for parte in resumo if parte):
             m.resumo_ia = resumo
             m.fonte_resumo = sinopse.fonte_do_resumo(sinopses, m.principal.url)
+            m.aspas = tuple(f for f in sinopse.aspas_salvas(sinopses, m.principal.url)
+                            if not bloqueio.titulo_do_rival(f[0]))
             lista = sinopse.lista_salva(sinopses, m.principal.url)
             if lista and not any(bloqueio.titulo_do_rival(item) for item in lista[1]):
                 m.lista_ia = lista
     if usar_ia or resumos_ia:
         com_resumo = sum(1 for m in materias if m.resumo_ia)
+        print(f"  IA: {sum(1 for m in materias if m.aspas)} notícias com falas")
         print(f"  IA: {com_resumo} notícias com resumo; chamadas de resumo hoje: "
               f"{sinopses.get('_uso', {}).get('chamadas', 0)}")
         print(f"  IA sem resumo -> {sinopse.por_que_sem_resumo(materias, sinopses)}")

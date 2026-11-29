@@ -127,13 +127,21 @@ class Pagina:
                        + '</ul><p class="aviso">Lista montada por inteligência artificial. Confira no original.</p></section>')
         return blocos
 
+    def falas(self, m):
+        """Aspas da reportagem, no estilo de "olho" entre fios finos."""
+        if not m.aspas:
+            return ""
+        olhos = "".join(f"<figure class=olho><blockquote>“{escape(fala)}”</blockquote>"
+                        f"<figcaption>{escape(autor)}</figcaption></figure>" for fala, autor in m.aspas)
+        return f'<div class="falas"><p class="fontes-rotulo">O que disseram</p>{olhos}</div>'
+
     def sinopse(self, m, abertura):
         if m.resumo_ia:
             classes = ("resumo-intro", "resumo-principal", "resumo-final")
             paragrafos = "".join(f'<p class="{c}">{escape(t)}</p>' for c, t in zip(classes, m.resumo_ia) if t)
             lido = m.fonte_resumo if m.fonte_resumo in self.veiculos else m.principal.veiculo
             veiculo = escape(self.veiculos[lido]["nome"])
-            return (f'<section class="sinopse resumo-ia"><p class="fontes-rotulo">Resumo</p>{paragrafos}'
+            return (f'<section class="sinopse resumo-ia"><p class="fontes-rotulo">Resumo</p>{paragrafos}{self.falas(m)}'
                     f'<p class="aviso">Resumo feito por inteligência artificial a partir da reportagem de '
                     f"{veiculo}. Pode conter erros: confira no original.</p></section>")
         pontos = juntar_pontos(m, abertura, self.pode_mostrar)
@@ -200,7 +208,7 @@ class Pagina:
 <title>{escape(site['nome'])}</title>
 <meta name="description" content="{escape(site['lema'])}">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500..800;1,6..72,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..600;1,8..60,400&family=Work+Sans:ital,wght@0,400..700;1,400&family=Inter:wght@600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500..800;1,6..72,400..700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..600;1,8..60,400&family=Work+Sans:ital,wght@0,400..700;1,400&family=Inter:wght@600;700&display=swap">
 <link rel="stylesheet" href="estilo.css">
 <link rel="icon" type="image/png" sizes="32x32" href="icone-32.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icone-512.png">
