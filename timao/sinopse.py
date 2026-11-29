@@ -172,7 +172,8 @@ VERSAO = 2                      # muda quando as regras do resumo mudam
 MAX_CHAMADAS_POR_DIA = int(os.environ.get("TIMAO_IA_TETO_DIARIO", "0"))
 TENTATIVAS_POR_NOTICIA = 2
 CARACTERES_POR_FONTE = 6000
-MINIMO_DE_MATERIAL = 600
+MINIMO_DE_MATERIAL = 350
+RODADA_DE_TENTATIVAS = 2        # aumentar libera nova tentativa para quem esgotou as antigas
 COPIA_MAXIMA = 12               # palavras seguidas iguais à fonte: o resumo é rejeitado
 # erros que atingem todas as notícias (chave, permissão, modelo, limite, servidor): param a rodada
 ERROS_DA_CONTA = {401, 402, 403, 404, 429}
@@ -261,18 +262,31 @@ def validar(resposta, material, motivos=None):
     return tuple(partes[campo] for campo in LIMITES)
 
 
-def _pedir(cliente, material):
+def _pedir(cliente, material, correcao=""):
     # Haiku 5.5: esforço baixo para gastar pouco; não aceita modelo reserva (fallbacks)
     resposta = cliente.messages.create(
         model=MODELO_RESUMO,
         max_tokens=2000,
         system=INSTRUCOES,
-        messages=[{"role": "user", "content": material}],
+        messages=[{"role": "user", "content": material + correcao}],
         output_config={"effort": "low", "format": {"type": "json_schema", "schema": ESQUEMA}},
     )
     if resposta.stop_reason != "end_turn":   # recusa ou resposta cortada
         raise ValueError(f"resposta incompleta (stop_reason={resposta.stop_reason})")
     return json.loads(next(b.text for b in resposta.content if b.type == "text"))
+
+
+def _resumir(cliente, material, motivos, uso):
+    """Pede o resumo; se a conferência reprovar, pede uma vez a correção."""
+    primeira = Counter()
+    resumo = validar(_pedir(cliente, material), material, primeira)
+    if resumo:
+        return resumo
+    uso["chamadas"] += 1
+    correcao = (f"\n\n(Sua resposta anterior foi reprovada por: {', '.join(primeira)}. Refaça com frases "
+                "bem mais curtas: introducao até 70 caracteres, principal em duas frases curtas somando até "
+                "200, encerramento até 70 ou vazio. Use palavras suas e só números que estão na reportagem.)")
+    return validar(_pedir(cliente, material, correcao), material, motivos)
 
 
 def resumo_salvo(cache, url):
@@ -283,6 +297,27 @@ def resumo_salvo(cache, url):
 
 def _tem_credencial():
     return any(os.environ.get(v) for v in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"))
+
+
+def por_que_sem_resumo(materias, cache):
+    contagem = Counter()
+    for m in materias:
+        if m.resumo_ia:
+            continue
+        estado = cache.get(m.principal.url, {})
+        if m.sensivel or estado.get("sensivel"):
+            contagem["polícia ou violência"] += 1
+        elif m.ao_vivo:
+            contagem["cobertura ao vivo"] += 1
+        elif estado.get("tentativas", 0) >= TENTATIVAS_POR_NOTICIA:
+            contagem["reprovado na conferência"] += 1
+        elif "tentativas" in estado:
+            contagem["aguardando nova tentativa"] += 1
+        elif "resumo" in estado:
+            contagem["resumo bloqueado"] += 1
+        else:
+            contagem["matéria com pouco texto ou página inacessível"] += 1
+    return ", ".join(f"{motivo}: {total}" for motivo, total in contagem.most_common())
 
 
 def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_NOVAS_POR_RODADA,
@@ -313,6 +348,8 @@ def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_
         estado = cache.get(n.url, {})
         if estado.get("v") != VERSAO or fala_do_proprio_texto(estado.get("resumo", ())):
             estado = {}                     # feito com regras antigas: refaz
+        if "resumo" not in estado and estado.get("rodada") != RODADA_DE_TENTATIVAS:
+            estado = {k: v for k, v in estado.items() if k == "sensivel"}
         if m.ao_vivo or m.sensivel or estado.get("sensivel") or "resumo" in estado or estado.get("tentativas", 0) >= TENTATIVAS_POR_NOTICIA:
             continue
         if feitas >= limite:
@@ -328,11 +365,11 @@ def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_
         material = f"Título: {n.titulo}\n\nReportagem:\n{texto}"
 
         tentativas = estado.get("tentativas", 0) + 1
-        cache[n.url] = {"tentativas": tentativas, "v": VERSAO}
+        cache[n.url] = {"tentativas": tentativas, "v": VERSAO, "rodada": RODADA_DE_TENTATIVAS}
         uso["chamadas"] += 1
         feitas += 1
         try:
-            resumo = validar(_pedir(cliente, material), material, motivos)
+            resumo = _resumir(cliente, material, motivos, uso)
         except Exception as erro:
             codigo = getattr(erro, "status_code", None)
             if codigo in ERROS_DA_CONTA or (codigo or 0) >= 500:

@@ -420,6 +420,7 @@ class Sinopse(unittest.TestCase):
         for _ in range(5):
             self.gerar(materias, cache, cliente)
         self.assertEqual(len(chamadas), 3, "1ª: duas tentativas; 2ª: uma que deu certo")
+        self.assertIn("reprovado", sinopse.por_que_sem_resumo(materias, cache))
         self.assertEqual(sum("resumo" in v for k, v in cache.items() if k != "_uso"), 1)
 
     def test_erro_da_conta_para_a_rodada_sem_gastar_tentativa(self):
@@ -431,6 +432,22 @@ class Sinopse(unittest.TestCase):
         self.assertIn("interrompidos", self.gerar(materias, cache, cliente))
         self.assertEqual(len(chamadas), 1)
         self.assertEqual([v for k, v in cache.items() if k != "_uso"], [{}])
+
+    def test_resumo_longo_ganha_uma_chance_de_correcao(self):
+        longo = {**self.bom, "principal": "palavra " * 60 + "final."}
+        cliente, chamadas = self.cliente(longo, self.bom)
+        [materia], cache = self.materias("Corinthians anuncia reforço"), {}
+        self.gerar([materia], cache, cliente)
+        self.assertEqual(len(chamadas), 2)
+        self.assertIn("texto longo demais", chamadas[1]["messages"][0]["content"])
+        self.assertTrue(sinopse.resumo_salvo(cache, materia.principal.url))
+
+    def test_quem_esgotou_tentativas_com_regras_antigas_tenta_de_novo(self):
+        cliente, chamadas = self.cliente(self.bom)
+        [materia] = self.materias("Corinthians anuncia reforço")
+        cache = {materia.principal.url: {"tentativas": 2, "v": sinopse.VERSAO}}
+        self.gerar([materia], cache, cliente)
+        self.assertEqual(len(chamadas), 1)
 
     def test_sem_cota_diaria_por_padrao(self):
         cliente, chamadas = self.cliente(self.bom)

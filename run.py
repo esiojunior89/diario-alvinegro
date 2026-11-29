@@ -105,6 +105,7 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
         com_resumo = sum(1 for m in materias if m.resumo_ia)
         print(f"  IA: {com_resumo} notícias com resumo; chamadas de resumo hoje: "
               f"{sinopses.get('_uso', {}).get('chamadas', 0)}")
+        print(f"  IA sem resumo -> {sinopse.por_que_sem_resumo(materias, sinopses)}")
 
     icones = (midia.baixar_icones(veiculos, PUBLICO / "icones") if not offline
               else {p.stem for p in (PUBLICO / "icones").glob("*.png")})
