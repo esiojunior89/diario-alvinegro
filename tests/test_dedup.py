@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from timao import coletor, datas, dedup, edicao, escalacao, facetas, juiz_ia, saude, sensivel, sinopse, site
+from timao import coletor, datas, dedup, edicao, escalacao, facetas, juiz_ia, saude, sinopse, site
 from timao.bloqueio import Bloqueio
 from timao.modelo import Noticia
 
@@ -491,25 +491,17 @@ class Sinopse(unittest.TestCase):
         self.assertTrue(all(len(x) <= m for x, m in zip(
             sinopse.validar(self.bom, material), sinopse.LIMITES.values())))
 
-    def test_caso_grave_no_texto_nao_vai_para_a_ia(self):
+    def test_noticia_policial_e_tratada_como_qualquer_outra(self):
         cliente, chamadas = self.cliente(self.bom)
-        cache = {}
-        sinopse.gerar_com_ia(self.materias("Ex-jogador aparece em live"), cache, cliente, dia="hoje",
+        [materia] = self.materias("Ex-jogador é preso após agressão")
+        materia.principal.resumo = "DETALHE-DO-CASO informado pelo veículo nesta tarde."
+        cache = {materia.principal.url: {"sensivel": True, "v": sinopse.VERSAO}}  # marca antiga
+        sinopse.gerar_com_ia([materia], cache, cliente, dia="hoje",
                              ler=lambda url: self.texto + " Segundo o boletim de ocorrência, houve agressão.")
-        self.assertEqual(chamadas, [])
-        self.assertTrue(any(v.get("sensivel") for k, v in cache.items() if k != "_uso"))
-
-    def test_noticia_sensivel_mostra_so_titulo_e_fontes(self):
-        self.assertTrue(sensivel.no_titulo("Ex-jogador é preso por suspeita de agressão"))
-        self.assertFalse(sensivel.no_titulo("Corinthians anuncia reforço para a defesa"))
-        grupos, _ = dedup.agrupar([n("ge", "Ex-atleta é detido após agressão",
-                                     resumo="DETALHE-DELICADO sobre o caso, segundo a polícia.")], VEICULOS)
-        [materia] = edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
-        materia.sensivel = sensivel.materia_sensivel(materia)
+        self.assertEqual(len(chamadas), 1)
         pagina = site.Pagina(CONFIG, [materia], set(), AGORA).html()
-        self.assertTrue(materia.sensivel)
-        self.assertNotIn("DETALHE-DELICADO", pagina)
-        self.assertIn("apenas o título e as fontes", pagina)
+        self.assertIn("DETALHE-DO-CASO", pagina)
+        self.assertNotIn("apenas o título e as fontes", pagina)
 
     def test_resumo_que_fala_do_proprio_texto_e_rejeitado_e_refeito(self):
         for frase in ("O título promete mostrar o confronto.", "A reportagem trata das chapas eleitas.",

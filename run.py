@@ -14,7 +14,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from timao import armazenamento as arq
-from timao import coletor, datas, dedup, edicao, escalacao, facetas, juiz_ia, midia, relatorio, saude as saude_mod, sensivel, sinopse
+from timao import coletor, datas, dedup, edicao, escalacao, facetas, juiz_ia, midia, relatorio, saude as saude_mod, sinopse
 from timao.bloqueio import Bloqueio
 from timao.site import Pagina
 
@@ -67,11 +67,9 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
         if motivo:
             print(f"Edição não publicada: {motivo}.")
             return False
-    for m in materias:
-        m.sensivel = sensivel.materia_sensivel(m)
     for falha in (s for s in saude if s[2]):
         print(f"  fonte com falha: {falha[0]}: {falha[2]}")
-    midia.completar_imagens([m.principal for m in materias if not m.imagem and not m.sensivel])
+    midia.completar_imagens([m.principal for m in materias if not m.imagem])
     for m in materias:
         m.imagem = m.imagem or m.principal.imagem
         if bloqueio.foto_proibida(m.imagem):  # inclui capas buscadas agora há pouco
@@ -97,11 +95,6 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
         arq.gravar_json(DADOS / "sinopses.json", sinopses)
         aviso_ia = "; ".join(a for a in (aviso_ia, aviso_sinopse) if a)
     for m in materias:  # resumos já pagos continuam valendo mesmo sem a opção
-        if sinopses.get(m.principal.url, {}).get("sensivel"):
-            m.sensivel = True
-        if m.sensivel:
-            m.imagem, m.trechos = "", ()
-            continue
         if m.principal.url in config.get("resumos_bloqueados", []):
             continue            # resumo conferido e reprovado: vale a versão sem IA
         resumo = sinopse.resumo_salvo(sinopses, m.principal.url)

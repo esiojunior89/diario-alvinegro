@@ -13,7 +13,6 @@ from collections import Counter
 from datetime import datetime, timezone
 
 from .coletor import baixar, limpar_html
-from . import sensivel
 from .texto import chave_titulo, termos
 
 MAX_PONTOS = 5
@@ -153,7 +152,7 @@ def frases_chave(titulo, abertura, texto):
 def gerar_trechos(materias, cache, ler=None):
     """Completa `cache` {url: [frases]}. Só as frases escolhidas são guardadas, nunca a matéria."""
     ler = ler or texto_da_pagina
-    pendentes = [m for m in materias if m.principal.url not in cache and not m.ao_vivo and not m.sensivel]
+    pendentes = [m for m in materias if m.principal.url not in cache and not m.ao_vivo]
     with cf.ThreadPoolExecutor(8) as pool:
         for m, texto in zip(pendentes, pool.map(lambda m: ler(m.principal.url), pendentes)):
             if texto:  # página fora do ar: tenta de novo na próxima atualização
@@ -366,9 +365,7 @@ def por_que_sem_resumo(materias, cache):
         if m.resumo_ia:
             continue
         estado = cache.get(m.principal.url, {})
-        if m.sensivel or estado.get("sensivel"):
-            contagem["polícia ou violência"] += 1
-        elif m.ao_vivo:
+        if m.ao_vivo:
             contagem["cobertura ao vivo"] += 1
         elif estado.get("tentativas", 0) >= TENTATIVAS_POR_NOTICIA:
             contagem["reprovado na conferência"] += 1
@@ -411,17 +408,14 @@ def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_
                 or _desatualizado(estado, n.titulo)):
             estado = {}                     # feito com regras antigas: refaz
         if "resumo" not in estado and estado.get("rodada") != RODADA_DE_TENTATIVAS:
-            estado = {k: v for k, v in estado.items() if k == "sensivel"}
-        if m.ao_vivo or m.sensivel or estado.get("sensivel") or "resumo" in estado or estado.get("tentativas", 0) >= TENTATIVAS_POR_NOTICIA:
+            estado = {}
+        if m.ao_vivo or "resumo" in estado or estado.get("tentativas", 0) >= TENTATIVAS_POR_NOTICIA:
             continue
         if feitas >= limite:
             break
         if MAX_CHAMADAS_POR_DIA and uso["chamadas"] >= MAX_CHAMADAS_POR_DIA:
             return f"teto diário de {MAX_CHAMADAS_POR_DIA} chamadas à API atingido; o resto usa a versão gratuita"
         texto = ler(n.url)
-        if sensivel.no_texto(texto):        # caso grave: não vai para a IA
-            cache[n.url] = {"sensivel": True, "v": VERSAO}
-            continue
         if len(texto) < MINIMO_DE_MATERIAL:
             continue  # pouco material: melhor não resumir do que inventar
         material = f"Título: {n.titulo}\n\nReportagem:\n{texto}"

@@ -34,8 +34,7 @@ Os pontos principais têm dois níveis:
   Cada notícia é resumida uma vez (`data/sinopses.json`), com no máximo 2 tentativas. **Não há
   cota diária** (opcional: `TIMAO_IA_TETO_DIARIO`). Sem `ANTHROPIC_API_KEY`, vale a versão gratuita. No computador:
   `pip install anthropic==2.14.0`. **Testado sem a API real.** O modelo pode ser trocado em
-  `TIMAO_IA_RESUMO`. `--ia` (usado na publicação) liga também o juiz de repetidas, no Haiku 5.5, sem cota diária. Notícias de polícia, violência e acusações não vão para a IA: o site mostra só
-  o título e as fontes (`timao/sensivel.py`).
+  `TIMAO_IA_RESUMO`. `--ia` (usado na publicação) liga também o juiz de repetidas, no Haiku 5.5, sem cota diária.
 
 **Listas completas:** em matéria de escalação, os 11 nomes são copiados da reportagem (sem IA e sem
 limite de caracteres, `timao/escalacao.py`). Outras listas prometidas no título (relacionados,

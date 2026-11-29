@@ -69,7 +69,7 @@ class Pagina:
             figura = (f'<figure>{self.link(n.url, f"""<img src="{escape(m.imagem)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('figure').remove()">""", " tabindex=-1" + ler)}'
                       f'<figcaption class="credito">Foto: <span>{escape(autor)}</span></figcaption></figure>')
         resumo = ""
-        if not m.sensivel and n.resumo and n.resumo.strip().lower() != n.titulo.strip().lower():
+        if n.resumo and n.resumo.strip().lower() != n.titulo.strip().lower():
             resumo = f'<p class="resumo">{escape(encurtar(n.resumo, 240 if estilo == "manchete" else 160))}</p>'
         assinatura = (f'<p class="assinatura">{self.icone(n.veiculo)}<strong>{escape(self.veiculos[n.veiculo]["nome"])}</strong>'
                       f"<span>{quando(n.publicado, self.agora)}</span></p>")
@@ -93,7 +93,7 @@ class Pagina:
                       f"""onerror="this.closest('figure').remove()">"""
                       f'<figcaption class="credito">Foto: <span>{autor}</span></figcaption></figure>')
         abertura = ""
-        if not m.sensivel and n.resumo and n.resumo.strip().lower() != n.titulo.strip().lower():
+        if n.resumo and n.resumo.strip().lower() != n.titulo.strip().lower():
             abertura = encurtar(n.resumo, LIMITE_DA_ABERTURA)
         # com resumo da IA, a introdução dele faz o papel da linha fina
         linha_fina = f'<p class="resumo">{escape(abertura)}</p>' if abertura and not m.resumo_ia else ""
@@ -109,8 +109,6 @@ class Pagina:
 
     def listas(self, m):
         """O que o leitor quer inteiro: a escalação e as listas prometidas pelo título."""
-        if m.sensivel:
-            return ""
         blocos = ""
         if m.escalacao:
             rotulo, time, veiculo = m.escalacao
@@ -126,9 +124,6 @@ class Pagina:
         return blocos
 
     def sinopse(self, m, abertura):
-        if m.sensivel:
-            return ('<p class="aviso">Notícia sobre polícia, violência ou acusações: mostramos apenas o '
-                    "título e as fontes. Leia a reportagem original.</p>")
         if m.resumo_ia:
             classes = ("resumo-intro", "resumo-principal", "resumo-final")
             paragrafos = "".join(f'<p class="{c}">{escape(t)}</p>' for c, t in zip(classes, m.resumo_ia) if t)

@@ -57,8 +57,8 @@ def achar_escalacao(texto, time="corinthians"):
 def completar(materias, cache, ler, foco):
     """Preenche `m.escalacao` = (rótulo, lista, veículo). Tenta a matéria principal e, se ela
     não trouxer o time, as outras fontes (sempre com o crédito de quem publicou)."""
-    alvos = [m for m in materias if not m.sensivel
-             and any(pede_escalacao(n.titulo) for n in (m.principal, *m.adicionais))]
+    alvos = [m for m in materias
+             if any(pede_escalacao(n.titulo) for n in (m.principal, *m.adicionais))]
 
     def procurar(m):
         time = foco(m.principal.titulo)
