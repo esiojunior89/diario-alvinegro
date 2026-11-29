@@ -6,7 +6,7 @@
   --texto: #1F1F1F;        /* texto corrido */
   --linha-fina: #333333;
   --manchete: #595959;       /* títulos clicáveis */
-  --contorno: .8px;          /* contorno vermelho no hover */
+  --contorno: .45px;          /* contorno vermelho no hover (bem fino) */
   --manchete-ativa: #000000; /* ao passar o mouse */
   --legenda: #2B2B2B;
   --secoes: #4A4A4A;       /* data, edição e seções */
