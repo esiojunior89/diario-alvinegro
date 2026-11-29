@@ -123,7 +123,7 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
     icones = (midia.baixar_icones(veiculos, PUBLICO / "icones") if not offline
               else {p.stem for p in (PUBLICO / "icones").glob("*.png")})
     PUBLICO.mkdir(exist_ok=True)
-    for arquivo_fixo in ("estilo.css", "leitor.js", "icone-32.png", "icone-180.png", "icone-512.png"):
+    for arquivo_fixo in ("estilo.css", "leitor.js", "placar.js", "icone-32.png", "icone-180.png", "icone-512.png"):
         shutil.copyfile(RAIZ / "timao" / arquivo_fixo, PUBLICO / arquivo_fixo)
     if config["site"].get("logo"):
         shutil.copyfile(RAIZ / "timao" / config["site"]["logo"], PUBLICO / config["site"]["logo"])

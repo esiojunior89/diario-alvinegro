@@ -317,6 +317,8 @@ class Leitor(unittest.TestCase):
         self.assertIn(f'<template id="texto-{ident}">', pagina)
         self.assertIn(f'href="{materia.principal.url}"', pagina)
         self.assertIn('src="leitor.js"', pagina)
+        self.assertIn('src="placar.js"', pagina)
+        self.assertIn('<aside id="ao-vivo" hidden></aside>', pagina, "o placar só aparece com jogo rolando")
 
     def test_fontes_so_no_modal_e_nunca_o_texto_inteiro(self):
         pagina, materia = self.pagina()

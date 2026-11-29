@@ -44,7 +44,26 @@ a:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
 
 /* cabeçalho */
 .topo { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; font-weight: 400; letter-spacing: .04em; text-transform: uppercase; color: var(--secoes); border-bottom: 1px solid var(--fio-cabecalho); font-size: var(--t-data); line-height: 1.2; }
-.cabecalho { text-align: center; padding: 14px 0 14px; }
+.cabecalho { text-align: center; padding: 14px 0 14px; position: relative; }
+/* placar ao vivo: canto direito do título, na cor de fundo do site; em tela estreita vai para baixo */
+#ao-vivo { width: 100%; max-width: 340px; margin: 12px auto 0; background: var(--papel); font-family: var(--fonte-sans); color: var(--titulo); }
+#ao-vivo[hidden] { display: none; }
+.av-linha { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1fr); align-items: center; column-gap: 9px; }
+.av-time { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; line-height: 1.2; }
+.av-time img { width: 44px; height: 44px; object-fit: contain; }
+.av-pontos { font-size: 40px; font-weight: 400; line-height: 1; white-space: nowrap; }
+.av-situacao { white-space: pre-line; max-width: 76px; font-size: 12px; font-weight: 600; line-height: 1.3; color: #137333; }
+.av-situacao::after { content: ""; display: block; width: 18px; height: 2px; margin: 4px auto 0; background: currentColor; animation: av-pulso 1.4s ease-in-out infinite; }
+@keyframes av-pulso { 50% { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .av-situacao::after { animation: none; } }
+.av-gols { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; margin-top: 6px; font-size: 10.5px; line-height: 1.45; color: var(--secoes); }
+.av-gols ul { list-style: none; }
+.av-gols ul:first-child { text-align: right; }
+.av-gols ul:last-child { text-align: left; }
+.cabecalho #ao-vivo .av-fonte { margin-top: 4px; font-style: normal; font-size: 9.5px; color: #6B6B6B; }
+@media (min-width: 1140px) {
+  #ao-vivo { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 340px; margin: 0; }
+}
 .cabecalho h1 { font-family: var(--fonte-titulo); font-size: calc(var(--altura-logo) / 2); line-height: 1; }
 .cabecalho h1 img { display: block; margin: 0 auto 8px; width: auto; height: var(--altura-logo); max-width: 100%; object-fit: contain; }
 .cabecalho p { font-style: italic; color: var(--linha-fina); font-size: 14px; }

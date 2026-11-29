@@ -237,12 +237,13 @@ class Pagina:
 <link rel="icon" type="image/png" sizes="512x512" href="icone-512.png">
 <link rel="apple-touch-icon" href="icone-180.png">
 <script src="leitor.js" defer></script>
+<script src="placar.js" defer></script>
 </head>
 <body>
 <div class="pagina">
 <header>
 <div class="topo sans"><span class="data">{por_extenso}</span><span>Atualizado às {data:%Hh%M} (Brasília)</span></div>
-<div class="cabecalho"><h1>{logotipo(site)}</h1><p>{escape(site['lema'])}</p></div>
+<div class="cabecalho"><h1>{logotipo(site)}</h1><p>{escape(site['lema'])}</p><aside id="ao-vivo" hidden></aside></div>
 <nav aria-label="Editorias">{''.join(menu)}</nav>
 </header>
 {capa}
