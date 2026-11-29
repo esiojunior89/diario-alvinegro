@@ -14,7 +14,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from timao import agenda, armazenamento as arq
-from timao import coletor, datas, dedup, edicao, escalacao, facetas, juiz_ia, midia, relatorio, saude as saude_mod, sinopse
+from timao import coletor, datas, dedup, destaque, edicao, escalacao, facetas, juiz_ia, midia, relatorio, saude as saude_mod, sinopse
 from timao.bloqueio import Bloqueio
 from timao.site import Pagina
 
@@ -135,6 +135,15 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
     else:
         print("  próximo jogo: não informado pela agenda")
 
+    # manchete dos jogos do masculino profissional: ao vivo e pós-jogo passam na frente da pontuação
+    jogos = arq.ler_json(DADOS / "jogos.json", [])
+    if not offline:
+        novos = destaque.jogos_do_clube()
+        jogos = novos or destaque.envelhecer(jogos, agora)
+        arq.gravar_json(DADOS / "jogos.json", jogos)
+    manchete, capa_ao_vivo, explicacao = destaque.definir(materias, jogos, agora)
+    print(f"  destaque -> {explicacao}")
+
     icones = (midia.baixar_icones(veiculos, PUBLICO / "icones") if not offline
               else {p.stem for p in (PUBLICO / "icones").glob("*.png")})
     PUBLICO.mkdir(exist_ok=True)
@@ -142,7 +151,7 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
         shutil.copyfile(RAIZ / "timao" / arquivo_fixo, PUBLICO / arquivo_fixo)
     if config["site"].get("logo"):
         shutil.copyfile(RAIZ / "timao" / config["site"]["logo"], PUBLICO / config["site"]["logo"])
-    pagina = Pagina(config, materias, icones, agora, proximo=proximo,
+    pagina = Pagina(config, materias, icones, agora, proximo=proximo, destaque=manchete, capa_ao_vivo=capa_ao_vivo,
                     pode_mostrar=lambda frase: not bloqueio.titulo_do_rival(frase)).html()
     # trava final: confere cada texto que vai aparecer; se algo escapar, não publica
     exibidas = [x for m in materias for x in (m.principal, *m.adicionais)]

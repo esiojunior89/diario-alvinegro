@@ -46,7 +46,10 @@ def logotipo(site):
 
 
 class Pagina:
-    def __init__(self, config, materias, icones, agora, pode_mostrar=lambda texto: True, proximo=None):
+    def __init__(self, config, materias, icones, agora, pode_mostrar=lambda texto: True, proximo=None,
+                 destaque=None, capa_ao_vivo=None):
+        self.destaque = destaque           # manchete obrigatória (jogo ao vivo ou pós-jogo)
+        self.capa_ao_vivo = capa_ao_vivo   # (matéria, id do jogo): capa que o placar.js liga na hora do jogo
         self.proximo = proximo
         self.pode_mostrar = pode_mostrar   # filtro de assuntos bloqueados
         self.config, self.materias, self.icones, self.agora = config, materias, icones, agora
@@ -195,14 +198,11 @@ class Pagina:
         dados = json.dumps(self.proximo, ensure_ascii=False).replace("<", "\\u003c")
         return f'<script type="application/json" id="proximo-jogo">{dados}</script>'
 
-    def html(self):
-        site = self.config["site"]
-        data = datetime.fromtimestamp(self.agora, BRASILIA)
-        por_extenso = f"{DIAS[data.weekday()]}, {data.day} de {MESES[data.month - 1]} de {data.year}".capitalize()
-
+    def edicao(self, forcada=None):
+        """(capa e editorias, menu). A manchete obrigatória passa na frente da pontuação."""
         # capa: manchete + destaques com foto; editorias recebem o restante (nada se repete)
         candidatas = [m for m in self.materias if m.editoria != "opiniao"]
-        manchete = next((m for m in candidatas if m.imagem), candidatas[0] if candidatas else None)
+        manchete = forcada or next((m for m in candidatas if m.imagem), candidatas[0] if candidatas else None)
         resto = [m for m in candidatas if m is not manchete]
         centro, esquerda = resto[:2], resto[2:6]
         na_capa = {id(m) for m in [manchete, *centro, *esquerda] if m}
@@ -228,6 +228,17 @@ class Pagina:
                     f'<aside class="coluna ultimas"><h4>Últimas</h4><ol>{ultimas}</ol></aside></main>')
         else:
             capa = "<main><p style='text-align:center;padding:60px 0'>Nenhuma notícia na janela atual.</p></main>"
+        return capa + "\n" + "".join(secoes), "".join(menu)
+
+    def html(self):
+        site = self.config["site"]
+        data = datetime.fromtimestamp(self.agora, BRASILIA)
+        por_extenso = f"{DIAS[data.weekday()]}, {data.day} de {MESES[data.month - 1]} de {data.year}".capitalize()
+        corpo, menu = self.edicao(self.destaque)
+        alternativa = ""
+        if self.capa_ao_vivo and self.capa_ao_vivo[0] is not self.destaque:
+            materia, jogo = self.capa_ao_vivo
+            alternativa = f'<template id="capa-ao-vivo" data-jogo="{escape(str(jogo))}">{self.edicao(materia)[0]}</template>'
 
         nomes = sorted({self.veiculos[v]["nome"] for m in self.materias
                         for v in [m.principal.veiculo, *(o.veiculo for o in m.adicionais)]})
@@ -253,10 +264,11 @@ class Pagina:
 <header>
 <div class="topo sans"><span class="data">{por_extenso}</span><span>Atualizado às {data:%Hh%M} (Brasília)</span></div>
 <div class="cabecalho"><h1>{logotipo(site)}</h1><p>{escape(site['lema'])}</p><aside id="ao-vivo" hidden></aside>{self.dados_do_proximo()}</div>
-<nav aria-label="Editorias">{''.join(menu)}</nav>
+<nav aria-label="Editorias">{menu}</nav>
 </header>
-{capa}
-{''.join(secoes)}
+<div id="edicao">
+{corpo}
+</div>{alternativa}
 <footer>
 <p>Agregador independente, sem vínculo com o Sport Club Corinthians Paulista. Cada título abre uma sinopse com todas as fontes e o link da reportagem original; textos e fotos pertencem aos respectivos veículos.</p>
 <p>Só usamos veículos que não cobram assinatura para ler notícias.</p>

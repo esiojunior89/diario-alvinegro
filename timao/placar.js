@@ -154,6 +154,15 @@
     caixa.hidden = false;
   };
 
+  // com a bola rolando, entra a capa que tem a cobertura ao vivo na manchete (já vem pronta na página)
+  const ligarCapaAoVivo = (idDoJogo) => {
+    const modelo = document.getElementById("capa-ao-vivo");
+    const edicao = document.getElementById("edicao");
+    if (!modelo || !edicao || modelo.dataset.jogo !== String(idDoJogo)) return;
+    edicao.replaceChildren(modelo.content.cloneNode(true));
+    modelo.remove();
+  };
+
   const esconder = () => {
     caixa.hidden = true;
     caixa.replaceChildren();
@@ -179,6 +188,7 @@
           ultimaResposta = Date.now();
           ligaAtual = rolando.liga;
           mostrar(rolando);
+          ligarCapaAoVivo(rolando.id);
         } else {
           if (ultimaResposta) agendaLida = 0;   // o jogo acabou: relê a agenda para achar o seguinte
           ligaAtual = "";

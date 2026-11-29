@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from timao import agenda, aspas, campo, coletor, datas, dedup, edicao, escalacao, facetas, gols, juiz_ia, saude, sinopse, site
+from timao import agenda, aspas, campo, coletor, datas, dedup, destaque, edicao, escalacao, facetas, gols, juiz_ia, saude, sinopse, site
 from timao.bloqueio import Bloqueio
 from timao.modelo import Noticia
 
@@ -893,6 +893,49 @@ class ProximoJogo(unittest.TestCase):
             return ler(url)
 
         self.assertEqual(agenda.atualizar(jogo, [], agora, lambda url: "", sem_brasileirao)["id"], "2")
+
+
+class ManchetesDeJogo(unittest.TestCase):
+    inicio = agenda._horario("2026-11-29T21:30Z")
+
+    def jogo(self, estado):
+        return {"id": "9", "data": "2026-11-29T21:30Z", "estado": estado, "adversario": "Grêmio",
+                "mandante": {"nome": "Corinthians"}, "visitante": {"nome": "Grêmio"}}
+
+    def materia(self, titulo, minutos, importancia=1.0, editoria="futebol", imagem="foto.jpg"):
+        n = Noticia(titulo=titulo, url=f"https://a.com/{abs(hash(titulo))}", veiculo="ge",
+                    publicado=self.inicio + minutos * 60)
+        return SimpleNamespace(principal=n, adicionais=[], editoria=editoria, importancia=importancia, imagem=imagem)
+
+    def edicao_do_dia(self):
+        return [self.materia("Sergio Janikian é eleito presidente do Corinthians", -900, 9.0),
+                self.materia("Corinthians x Grêmio: onde assistir ao vivo e escalações", -200, 5.0),
+                self.materia("AO VIVO: siga Corinthians x Grêmio pelo Brasileirão", -60, 1.0),
+                self.materia("Corinthians vence o Grêmio e respira no Brasileirão", 125, 2.0),
+                self.materia("Ficha técnica: Corinthians 3 x 1 Grêmio", 126, 7.0),
+                self.materia("Técnico analisa duelo do Corinthians com o Grêmio", 150, 4.0),
+                self.materia("Corinthians vence o Grêmio no feminino pela Copa Paulista F", 130, 8.0, "feminino"),
+                self.materia("Corinthians vence o Grêmio no Sub-20", 130, 8.0)]
+
+    def test_ao_vivo_vale_acima_da_pontuacao(self):
+        manchete, reserva, _ = destaque.definir(self.edicao_do_dia(), [self.jogo("in")], self.inicio + 1800)
+        self.assertTrue(manchete.principal.titulo.startswith("AO VIVO"))
+        self.assertEqual(reserva[1], "9")
+
+    def test_pos_jogo_poe_o_resultado_na_frente_e_ignora_feminino_e_base(self):
+        manchete, reserva, _ = destaque.definir(self.edicao_do_dia(), [self.jogo("post")], self.inicio + 3 * 3600)
+        self.assertEqual(manchete.principal.titulo, "Corinthians vence o Grêmio e respira no Brasileirão")
+        self.assertIsNone(reserva)
+
+    def test_pos_jogo_acaba_depois_de_doze_horas_e_antes_do_jogo_so_prepara_o_ao_vivo(self):
+        depois = self.inicio + destaque.DURACAO + destaque.HORAS_DE_POS_JOGO * 3600 + 60
+        self.assertEqual(destaque.definir(self.edicao_do_dia(), [self.jogo("post")], depois)[:2], (None, None))
+        manchete, reserva, _ = destaque.definir(self.edicao_do_dia(), [self.jogo("pre")], self.inicio - 3600)
+        self.assertIsNone(manchete)
+        self.assertTrue(reserva[0].principal.titulo.startswith("AO VIVO"))
+
+    def test_jogo_guardado_como_ao_vivo_vence_com_o_tempo(self):
+        self.assertEqual(destaque.envelhecer([self.jogo("in")], self.inicio + 4 * 3600)[0]["estado"], "post")
 
 
 if __name__ == "__main__":
