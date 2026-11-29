@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
-from timao import coletor, datas, dedup, edicao, facetas, juiz_ia, saude, sinopse, site
+from timao import coletor, datas, dedup, edicao, facetas, juiz_ia, saude, sensivel, sinopse, site
 from timao.bloqueio import Bloqueio
 from timao.modelo import Noticia
 
@@ -456,6 +456,34 @@ class Sinopse(unittest.TestCase):
         self.assertTrue(all(len(x) <= m for x, m in zip(
             sinopse.validar(self.bom, material), sinopse.LIMITES.values())))
 
+    def test_caso_grave_no_texto_nao_vai_para_a_ia(self):
+        cliente, chamadas = self.cliente(self.bom)
+        cache = {}
+        sinopse.gerar_com_ia(self.materias("Ex-jogador aparece em live"), cache, cliente, dia="hoje",
+                             ler=lambda url: self.texto + " Segundo o boletim de ocorrência, houve agressão.")
+        self.assertEqual(chamadas, [])
+        self.assertTrue(any(v.get("sensivel") for k, v in cache.items() if k != "_uso"))
+
+    def test_noticia_sensivel_mostra_so_titulo_e_fontes(self):
+        self.assertTrue(sensivel.no_titulo("Ex-jogador é preso por suspeita de agressão"))
+        self.assertFalse(sensivel.no_titulo("Corinthians anuncia reforço para a defesa"))
+        grupos, _ = dedup.agrupar([n("ge", "Ex-atleta é detido após agressão",
+                                     resumo="DETALHE-DELICADO sobre o caso, segundo a polícia.")], VEICULOS)
+        [materia] = edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
+        materia.sensivel = sensivel.materia_sensivel(materia)
+        pagina = site.Pagina(CONFIG, [materia], set(), AGORA).html()
+        self.assertTrue(materia.sensivel)
+        self.assertNotIn("DETALHE-DELICADO", pagina)
+        self.assertIn("apenas o título e as fontes", pagina)
+
+    def test_resumo_de_regras_antigas_e_refeito(self):
+        cliente, chamadas = self.cliente(self.bom)
+        [materia] = self.materias("Corinthians anuncia reforço")
+        cache = {materia.principal.url: {"resumo": ["a", "b", ""]}}
+        self.assertEqual(sinopse.resumo_salvo(cache, materia.principal.url), ())
+        self.gerar([materia], cache, cliente)
+        self.assertEqual(len(chamadas), 1)
+
     def test_modal_mostra_as_tres_partes_com_aviso(self):
         [materia] = self.materias("Corinthians anuncia reforço")
         materia.resumo_ia = ("Intro do resumo.", "Parte principal.", "Fecho com data.")
@@ -492,8 +520,7 @@ class JuizIA(unittest.TestCase):
             return SimpleNamespace(stop_reason=stop_reason,
                                    content=[SimpleNamespace(type="text", text=texto)])
 
-        falso = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=create)))
-        return falso, chamadas
+        return SimpleNamespace(messages=SimpleNamespace(create=create)), chamadas
 
     def noticias(self):
         return [n("ge", "Veja os relacionados do Grêmio"),
@@ -514,9 +541,22 @@ class JuizIA(unittest.TestCase):
 
     def test_falha_da_ia_nao_derruba_o_site(self):
         a, b = map(dedup.analisar, self.noticias())
-        vereditos, aviso = juiz_ia.julgar([(a, b)], {}, self.cliente("refusal")[0])
-        self.assertEqual(vereditos, {})
-        self.assertIn("falhou", aviso)
+        cliente, chamadas = self.cliente("refusal")
+        cache = {}
+        for _ in range(3):
+            vereditos, _aviso = juiz_ia.julgar([(a, b)], cache, cliente)
+        self.assertEqual(list(vereditos.values()), [False], "na dúvida, mantém separadas")
+        self.assertEqual(len(chamadas), 1, "não paga de novo pelo mesmo par")
+        self.assertEqual(chamadas[0]["model"], "claude-haiku-5-5")
+        self.assertFalse({"fallbacks", "betas"} & chamadas[0].keys())
+
+    def test_teto_diario_da_analise_de_repetidas(self):
+        a, b = map(dedup.analisar, self.noticias())
+        cliente, chamadas = self.cliente()
+        cache = {"_uso": {"dia": "hoje", "chamadas": juiz_ia.MAX_CHAMADAS_POR_DIA}}
+        _, aviso = juiz_ia.julgar([(a, b)], cache, cliente, dia="hoje")
+        self.assertEqual(chamadas, [])
+        self.assertIn("teto", aviso)
 
     def test_ia_nao_passa_por_cima_de_veto(self):
         x, y = n("ge", "Corinthians vence o Santos por 2 a 0"), n("cnnbrasil", "Corinthians vence o Santos por 1 a 0")

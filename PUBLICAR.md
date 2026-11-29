@@ -44,7 +44,7 @@ haverá site). Os limites podem ser mudados em `config/fontes.json`:
 - Em repositório público, a agenda é desativada após 60 dias sem atividade no repositório.
   Reative na aba **Actions**.
 - Para atualizar o site depois de uma mudança: `git add .`, `git commit -m "..."`, `git push`.
-- Não use `--ia` na publicação: usa o Opus e custa mais.
+- A publicação usa `--ia` (resumos e repetidas no Haiku 5.5). Sem o segredo, nada é cobrado.
 
 ## Resumos por IA (opcional, com custo)
 1. No [Console da Anthropic](https://console.anthropic.com), coloque créditos, defina um **limite de

@@ -26,6 +26,7 @@ class Materia:
     ao_vivo: bool = False    # cobertura em tempo real recente
     analitica: bool = False  # título em itálico negrito
     resumo_ia: tuple = ()    # (introdução, principal, encerramento), opcional
+    sensivel: bool = False   # polícia, violência, acusações: só título e fontes
     trechos: tuple = ()      # frases-chave da matéria principal (sem custo)
 
 

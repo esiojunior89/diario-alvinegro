@@ -5,7 +5,7 @@ on:
     branches: [main]
   schedule:
     # a cada 15 minutos, fora da hora cheia (horário de pico, em que o GitHub mais atrasa)
-    - cron: "7,22,37,52 * * * *"
+    - cron: "3,18,33,48 * * * *"
   workflow_dispatch:   # botão "Run workflow" na aba Actions
 
 permissions:
@@ -51,7 +51,7 @@ jobs:
 
       # falha se a coleta vier ruim; nesse caso a última edição boa continua no ar
       - name: Montar a edição
-        run: python run.py gerar --publicacao --resumos-ia
+        run: python run.py gerar --publicacao --ia
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 

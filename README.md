@@ -34,7 +34,9 @@ Os pontos principais têm dois níveis:
   Cada notícia é resumida uma vez (`data/sinopses.json`), no máximo 2 tentativas, 30 por atualização
   e **150 chamadas por dia**. Sem `ANTHROPIC_API_KEY`, vale a versão gratuita. No computador:
   `pip install anthropic==2.14.0`. **Testado sem a API real.** O modelo pode ser trocado em
-  `TIMAO_IA_RESUMO`. (`--ia` liga também o juiz de repetidas, que usa o Opus e custa mais.)
+  `TIMAO_IA_RESUMO`. `--ia` (usado na publicação) liga também o juiz de repetidas, no Haiku 5.5, com teto de 60
+  chamadas por dia. Notícias de polícia, violência e acusações não vão para a IA: o site mostra só
+  o título e as fontes (`timao/sensivel.py`).
 
 O texto completo não é copiado para o site.
 

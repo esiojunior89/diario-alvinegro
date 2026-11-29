@@ -14,7 +14,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from timao import armazenamento as arq
-from timao import coletor, datas, dedup, edicao, facetas, juiz_ia, midia, relatorio, saude as saude_mod, sinopse
+from timao import coletor, datas, dedup, edicao, facetas, juiz_ia, midia, relatorio, saude as saude_mod, sensivel, sinopse
 from timao.bloqueio import Bloqueio
 from timao.site import Pagina
 
@@ -67,7 +67,11 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
         if motivo:
             print(f"Edição não publicada: {motivo}.")
             return False
-    midia.completar_imagens([m.principal for m in materias if not m.imagem])
+    for m in materias:
+        m.sensivel = sensivel.materia_sensivel(m)
+    for falha in (s for s in saude if s[2]):
+        print(f"  fonte com falha: {falha[0]}: {falha[2]}")
+    midia.completar_imagens([m.principal for m in materias if not m.imagem and not m.sensivel])
     for m in materias:
         m.imagem = m.imagem or m.principal.imagem
         if bloqueio.foto_proibida(m.imagem):  # inclui capas buscadas agora há pouco
@@ -87,6 +91,11 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
         arq.gravar_json(DADOS / "sinopses.json", sinopses)
         aviso_ia = "; ".join(a for a in (aviso_ia, aviso_sinopse) if a)
     for m in materias:  # resumos já pagos continuam valendo mesmo sem a opção
+        if sinopses.get(m.principal.url, {}).get("sensivel"):
+            m.sensivel = True
+        if m.sensivel:
+            m.imagem, m.trechos = "", ()
+            continue
         resumo = sinopse.resumo_salvo(sinopses, m.principal.url)
         if resumo and not any(bloqueio.titulo_do_rival(parte) for parte in resumo if parte):
             m.resumo_ia = resumo
@@ -158,7 +167,7 @@ def main():
         fluxo.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(description="Agregador de notícias do Corinthians")
     p.add_argument("comando", nargs="?", choices=["gerar", "servir"], default="gerar")
-    p.add_argument("--ia", action="store_true", help="resumos e também casos duvidosos de repetição, com Opus (custa mais)")
+    p.add_argument("--ia", action="store_true", help="resumos e casos duvidosos de repetição, com Claude Haiku (tem custo)")
     p.add_argument("--resumos-ia", action="store_true", help="só os resumos, com Claude Haiku (tem custo)")
     p.add_argument("--porta", type=int, default=8000)
     p.add_argument("--intervalo", type=int, default=10, help="minutos entre atualizações")
