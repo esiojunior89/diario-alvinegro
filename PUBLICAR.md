@@ -40,7 +40,8 @@ haverá site). Os limites podem ser mudados em `config/fontes.json`:
 ```
 
 ## Se um resumo por IA sair errado
-Acrescente o link da matéria em `resumos_bloqueados`, em `config/fontes.json`, e envie a mudança.
+Em `config/fontes.json`, ponha o link em `resumos_a_refazer` com um número maior que o atual (a IA
+refaz) ou em `resumos_bloqueados` (volta para a versão gratuita). Depois envie a mudança.
 
 ## Rotina
 - A agenda é a cada 15 minutos, mas o GitHub pode atrasar ou pular execuções.

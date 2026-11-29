@@ -488,6 +488,17 @@ class Sinopse(unittest.TestCase):
         pagina = site.Pagina(CONFIG, [materia], set(), AGORA).html()
         self.assertIn("a partir da reportagem de Lance!", pagina)
 
+    def test_resumo_marcado_para_refazer_e_pedido_de_novo_uma_vez(self):
+        cliente, chamadas = self.cliente(self.bom)
+        [materia] = self.materias("Corinthians anuncia reforço")
+        url, cache = materia.principal.url, {}
+        self.gerar([materia], cache, cliente)
+        self.assertEqual(sinopse.resumo_salvo(cache, url, 1), (), "o antigo deixa de valer")
+        for _ in range(3):
+            self.gerar([materia], cache, cliente, revisoes={url: 1})
+        self.assertEqual(len(chamadas), 2)
+        self.assertTrue(sinopse.resumo_salvo(cache, url, 1))
+
     def test_pouco_material_nao_e_enviado(self):
         cliente, chamadas = self.cliente(self.bom)
         sinopse.gerar_com_ia(self.materias("Corinthians treina"), {}, cliente, ler=lambda url: "curto", dia="hoje")

@@ -91,13 +91,15 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
 
     sinopses = arq.ler_json(DADOS / "sinopses.json", {})
     if usar_ia or resumos_ia:
-        aviso_sinopse = sinopse.gerar_com_ia(materias, sinopses)
+        aviso_sinopse = sinopse.gerar_com_ia(materias, sinopses,
+                                             revisoes=config.get("resumos_a_refazer", {}))
         arq.gravar_json(DADOS / "sinopses.json", sinopses)
         aviso_ia = "; ".join(a for a in (aviso_ia, aviso_sinopse) if a)
     for m in materias:  # resumos já pagos continuam valendo mesmo sem a opção
         if m.principal.url in config.get("resumos_bloqueados", []):
             continue            # resumo conferido e reprovado: vale a versão sem IA
-        resumo = sinopse.resumo_salvo(sinopses, m.principal.url)
+        resumo = sinopse.resumo_salvo(sinopses, m.principal.url,
+                                      config.get("resumos_a_refazer", {}).get(m.principal.url, 0))
         if resumo and not any(bloqueio.titulo_do_rival(parte) for parte in resumo if parte):
             m.resumo_ia = resumo
             m.fonte_resumo = sinopse.fonte_do_resumo(sinopses, m.principal.url)

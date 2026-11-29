@@ -197,6 +197,9 @@ Regras:
   nenhum campo; em principal fale das dúvidas, retornos e desfalques;
 - use somente fatos escritos na reportagem; não deduza nem complete com o que você sabe;
 - não atribua mérito, causa ou intenção que o texto não afirma;
+- não confunda números de identificação com quantidades: em 'Chapa Tal (26) – 252 votos', 26 é o
+  número da chapa e 252 são os votos; confira se comparações como 'atrás de' fazem sentido;
+- confira quem faz a ação: quem escala é o técnico, e o clube não escala o técnico;
 - inclua a situação mais atual: se alguém se lesionou e já voltou, diga que voltou;
 - escreva com as suas próprias palavras, sem copiar frases;
 - escreva números do mesmo jeito que aparecem na reportagem;
@@ -339,8 +342,10 @@ def _resumir(cliente, material, motivos, uso):
     return (resumo, validar_lista(resposta, material)) if resumo else None
 
 
-def resumo_salvo(cache, url):
+def resumo_salvo(cache, url, revisao=0):
     estado = cache.get(url, {})
+    if estado.get("revisao", 0) != revisao:
+        return ()                       # pedimos para refazer: o antigo não vale mais
     resumo = tuple(estado.get("resumo", ()))
     return resumo if estado.get("v") == VERSAO and not fala_do_proprio_texto(resumo) else ()
 
@@ -394,7 +399,7 @@ def diagnostico(url):
 
 
 def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_NOVAS_POR_RODADA,
-                 dia=None):
+                 dia=None, revisoes=None):
     """Completa `cache` {url: {"resumo": [...]} ou {"tentativas": n}}. Retorna um aviso ('' se tudo certo).
 
     Lê só a matéria principal. Cada notícia é resumida uma vez, as mais importantes primeiro.
@@ -419,7 +424,9 @@ def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_
     for m in materias:
         n = m.principal
         estado = cache.get(n.url, {})
-        if (estado.get("v") != VERSAO or fala_do_proprio_texto(estado.get("resumo", ()))
+        revisao = (revisoes or {}).get(n.url, 0)
+        if (estado.get("v") != VERSAO or estado.get("revisao", 0) != revisao
+                or fala_do_proprio_texto(estado.get("resumo", ()))
                 or _desatualizado(estado, n.titulo)):
             estado = {}                     # feito com regras antigas: refaz
         if "resumo" not in estado and estado.get("rodada") != RODADA_DE_TENTATIVAS:
@@ -442,7 +449,8 @@ def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_
         material = f"Título: {lida.titulo}\n\nReportagem:\n{texto}"
 
         tentativas = estado.get("tentativas", 0) + 1
-        cache[n.url] = {"tentativas": tentativas, "v": VERSAO, "rodada": RODADA_DE_TENTATIVAS}
+        cache[n.url] = {"tentativas": tentativas, "v": VERSAO, "rodada": RODADA_DE_TENTATIVAS,
+                        "revisao": revisao}
         uso["chamadas"] += 1
         feitas += 1
         try:
@@ -459,7 +467,8 @@ def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_
         if resumo:
             texto_do_resumo, lista = resumo
             cache[n.url] = {"resumo": list(texto_do_resumo), "v": VERSAO, "listas": VERSAO_DAS_LISTAS,
-                            "lista": [lista[0], list(lista[1])] if lista else [], "fonte": lida.veiculo}
+                            "lista": [lista[0], list(lista[1])] if lista else [], "fonte": lida.veiculo,
+                            "revisao": revisao}
         else:
             recusadas += 1
     if not recusadas:
