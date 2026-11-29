@@ -1,5 +1,6 @@
 """Gera a página no estilo de jornal."""
 import hashlib
+import json
 from datetime import datetime, timedelta, timezone
 from html import escape
 
@@ -45,7 +46,8 @@ def logotipo(site):
 
 
 class Pagina:
-    def __init__(self, config, materias, icones, agora, pode_mostrar=lambda texto: True):
+    def __init__(self, config, materias, icones, agora, pode_mostrar=lambda texto: True, proximo=None):
+        self.proximo = proximo
         self.pode_mostrar = pode_mostrar   # filtro de assuntos bloqueados
         self.config, self.materias, self.icones, self.agora = config, materias, icones, agora
         self.veiculos = config["veiculos"]
@@ -186,6 +188,13 @@ class Pagina:
         rotulo = f"Fontes ({len(m.adicionais) + 1})" if m.adicionais else "Fonte"
         return f'<div class="fontes"><p class="fontes-rotulo">{rotulo}</p><ul>{itens}</ul></div>'
 
+    def dados_do_proximo(self):
+        """Cópia do próximo jogo na página: placar.js usa a transmissão e, sem a ESPN, o jogo."""
+        if not self.proximo:
+            return ""
+        dados = json.dumps(self.proximo, ensure_ascii=False).replace("<", "\\u003c")
+        return f'<script type="application/json" id="proximo-jogo">{dados}</script>'
+
     def html(self):
         site = self.config["site"]
         data = datetime.fromtimestamp(self.agora, BRASILIA)
@@ -243,7 +252,7 @@ class Pagina:
 <div class="pagina">
 <header>
 <div class="topo sans"><span class="data">{por_extenso}</span><span>Atualizado às {data:%Hh%M} (Brasília)</span></div>
-<div class="cabecalho"><h1>{logotipo(site)}</h1><p>{escape(site['lema'])}</p><aside id="ao-vivo" hidden></aside></div>
+<div class="cabecalho"><h1>{logotipo(site)}</h1><p>{escape(site['lema'])}</p><aside id="ao-vivo" hidden></aside>{self.dados_do_proximo()}</div>
 <nav aria-label="Editorias">{''.join(menu)}</nav>
 </header>
 {capa}

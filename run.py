@@ -13,7 +13,7 @@ import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from timao import armazenamento as arq
+from timao import agenda, armazenamento as arq
 from timao import coletor, datas, dedup, edicao, escalacao, facetas, juiz_ia, midia, relatorio, saude as saude_mod, sinopse
 from timao.bloqueio import Bloqueio
 from timao.site import Pagina
@@ -120,6 +120,21 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
             print(f"  sem resumo [tentativas {estado.get('tentativas', 0)}] {m.principal.url} -> "
                   f"{sinopse.diagnostico(m.principal.url)}")
 
+    proximo = arq.ler_json(DADOS / "proximo.json", {})
+    if not offline:     # sem IA: agenda da ESPN e canais lidos das matérias de "onde assistir"
+        proximo = agenda.atualizar(proximo, arquivo, agora, sinopse.texto_da_pagina)
+        arq.gravar_json(DADOS / "proximo.json", proximo)
+    if not agenda.ainda_vale(proximo, agora):
+        proximo = {}
+    if proximo:
+        canais = proximo.get("transmissao", {})
+        proximo = {**proximo, "transmissao": {"canais": canais.get("canais", []), "veiculos": [
+            veiculos[v]["nome"] for v in canais.get("veiculos", []) if v in veiculos]}}
+        print(f"  próximo jogo: {proximo['mandante']['nome']} x {proximo['visitante']['nome']} em {proximo['data']}; "
+              f"transmissão: {', '.join(proximo['transmissao']['canais']) or 'a confirmar'}")
+    else:
+        print("  próximo jogo: não informado pela agenda")
+
     icones = (midia.baixar_icones(veiculos, PUBLICO / "icones") if not offline
               else {p.stem for p in (PUBLICO / "icones").glob("*.png")})
     PUBLICO.mkdir(exist_ok=True)
@@ -127,7 +142,7 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
         shutil.copyfile(RAIZ / "timao" / arquivo_fixo, PUBLICO / arquivo_fixo)
     if config["site"].get("logo"):
         shutil.copyfile(RAIZ / "timao" / config["site"]["logo"], PUBLICO / config["site"]["logo"])
-    pagina = Pagina(config, materias, icones, agora,
+    pagina = Pagina(config, materias, icones, agora, proximo=proximo,
                     pode_mostrar=lambda frase: not bloqueio.titulo_do_rival(frase)).html()
     # trava final: confere cada texto que vai aparecer; se algo escapar, não publica
     exibidas = [x for m in materias for x in (m.principal, *m.adicionais)]

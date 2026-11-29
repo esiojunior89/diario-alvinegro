@@ -61,6 +61,16 @@ a:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
 .av-gols ul:first-child { text-align: right; }
 .av-gols ul:last-child { text-align: left; }
 .cabecalho #ao-vivo .av-fonte { margin-top: 4px; font-style: normal; font-size: 9.5px; color: #6B6B6B; }
+.av-sem-escudo { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--linha); border-radius: 50%; font-style: normal; font-size: 18px; color: var(--secoes); }
+.cabecalho #ao-vivo p { font-style: normal; font-family: var(--fonte-sans); line-height: 1.35; }
+.cabecalho #ao-vivo .av-rotulo { margin-bottom: 6px; font-size: 10.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--secoes); }
+.av-linha.av-proximo { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); column-gap: 14px; }
+.av-quando { display: flex; flex-direction: column; align-items: center; line-height: 1.25; }
+.av-quando span { font-size: 11px; color: var(--secoes); }
+.av-quando strong { font-size: 24px; font-weight: 500; }
+.av-quando small { font-size: 9.5px; color: #6B6B6B; }
+.cabecalho #ao-vivo .av-local { margin-top: 6px; font-size: 11px; color: var(--secoes); }
+.cabecalho #ao-vivo .av-tv { font-size: 11.5px; color: var(--titulo); }
 @media (min-width: 1140px) {
   #ao-vivo { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 340px; margin: 0; }
 }

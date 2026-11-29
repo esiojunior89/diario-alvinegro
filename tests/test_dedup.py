@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from timao import aspas, campo, coletor, datas, dedup, edicao, escalacao, facetas, gols, juiz_ia, saude, sinopse, site
+from timao import agenda, aspas, campo, coletor, datas, dedup, edicao, escalacao, facetas, gols, juiz_ia, saude, sinopse, site
 from timao.bloqueio import Bloqueio
 from timao.modelo import Noticia
 
@@ -318,7 +318,7 @@ class Leitor(unittest.TestCase):
         self.assertIn(f'href="{materia.principal.url}"', pagina)
         self.assertIn('src="leitor.js"', pagina)
         self.assertIn('src="placar.js"', pagina)
-        self.assertIn('<aside id="ao-vivo" hidden></aside>', pagina, "o placar só aparece com jogo rolando")
+        self.assertIn('<aside id="ao-vivo" hidden></aside>', pagina, "o quadro é preenchido pelo placar.js")
 
     def test_fontes_so_no_modal_e_nunca_o_texto_inteiro(self):
         pagina, materia = self.pagina()
@@ -837,6 +837,62 @@ class JuizIA(unittest.TestCase):
         grupos, _ = dedup.agrupar([x, y], VEICULOS,
                                   {frozenset((dedup.url_canonica(x.url), dedup.url_canonica(y.url))): True})
         self.assertEqual(len(grupos), 2)
+
+
+class ProximoJogo(unittest.TestCase):
+    meutimao = ("O duelo será exibido com exclusividade pelo serviço de streaming Amazon Prime Video , ao vivo e com imagens.\n"
+                "Os espectadores também poderão acompanhar a cobertura pelo Meu Timão , que oferecerá duas opções de "
+                "acompanhamento em tempo real:\n"
+                "Site: o portal disponibiliza uma narração lance a lance , com atualizações minuto a minuto.\n"
+                "YouTube: a transmissão pelo canal do Meu Timão começa às 15h30, com narração ao vivo e sem imagens do confronto.")
+
+    def noticia(self, veiculo, titulo="Corinthians x Remo: onde assistir ao jogo", dias=1):
+        partida = agenda._horario("2026-12-03T00:30Z")
+        return Noticia(titulo=titulo, url=f"https://{veiculo}.com/a-{dias}-{len(titulo)}", veiculo=veiculo,
+                       publicado=partida - dias * 86400)
+
+    def test_caso_real_so_entra_transmissao_com_imagens(self):
+        self.assertEqual(agenda.canais_do_texto(self.meutimao), ["Prime Video"])
+        outros = ("A transmissão em tempo real é no ge.\nA Rádio Globo transmite a partida.\n"
+                  "Narração sem imagens: transmissão na ESPN.")
+        self.assertEqual(agenda.canais_do_texto(outros), [])
+        self.assertEqual(agenda.canais_do_texto("Onde assistir\nPremiere e ge tv"), ["ge tv", "Premiere"])
+
+    def test_canal_precisa_de_dois_veiculos_e_ignora_outros_times_e_jogos_antigos(self):
+        jogo = {"adversario": "Remo", "data": "2026-12-03T00:30Z"}
+        textos = {"a": "A transmissão é do Premiere.", "b": "Transmissão: Premiere e SporTV.",
+                  "c": "A transmissão é da Record."}
+        noticias = [self.noticia(v) for v in "abc"]
+        achada = agenda.transmissao(jogo, noticias, lambda url: textos[url[8]])
+        self.assertEqual((achada["canais"], achada["veiculos"]), (["Premiere"], ["a", "b"]))
+        fora = [self.noticia("a", "Corinthians x Remo pelo Paulista F: onde assistir"),
+                self.noticia("b", "Corinthians x Remo Sub-20: onde assistir"),
+                self.noticia("c", "Corinthians x Remo: onde assistir", dias=120),
+                self.noticia("d", "Corinthians x Grêmio: onde assistir")]
+        self.assertEqual(agenda.materias_de_transmissao(jogo, fora), [])
+
+    def test_escolhe_o_proximo_jogo_nao_iniciado_e_guarda_o_conhecido_se_a_fonte_falhar(self):
+        def evento(n, data, estado):
+            times = [{"homeAway": lado, "team": {"id": i, "displayName": nome}}
+                     for lado, i, nome in (("home", "1", "Remo"), ("away", "874", "Corinthians"))]
+            return {"id": n, "date": data, "competitions": [{"competitors": times, "status": {"type": {"state": estado}}}]}
+
+        agora = agenda._horario("2026-11-29T22:00Z")
+
+        def ler(url):
+            if "/bra.1/" in url:
+                return {"events": [evento(1, "2026-11-29T21:30Z", "in"), evento(2, "2026-12-03T00:30Z", "pre")]}
+            return {"events": [evento(3, "2027-01-10T20:00Z", "pre")] if "paulista" in url else []}
+
+        jogo = agenda.atualizar({}, [], agora, lambda url: "", ler)
+        self.assertEqual((jogo["id"], jogo["adversario"], jogo["campeonato"]), ("2", "Remo", "Brasileirão"))
+
+        def sem_brasileirao(url):
+            if "/bra.1/" in url:
+                raise OSError("fora do ar")
+            return ler(url)
+
+        self.assertEqual(agenda.atualizar(jogo, [], agora, lambda url: "", sem_brasileirao)["id"], "2")
 
 
 if __name__ == "__main__":
