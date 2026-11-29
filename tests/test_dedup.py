@@ -449,6 +449,16 @@ class Sinopse(unittest.TestCase):
         self.gerar([materia], cache, cliente)
         self.assertEqual(len(chamadas), 1)
 
+    def test_primeiro_article_que_e_so_uma_chamada_nao_esconde_a_materia(self):
+        """Caso real do ge e da ESPN: o leitor extraía zero caracteres."""
+        frase = "O Corinthians confirmou nesta tarde a escalação para a partida decisiva do campeonato."
+        corpo = "".join(f"<p>{frase} Parte {i}.</p>" for i in range(8))
+        chamada = "<article><p>Veja outra</p></article>"
+        for pagina in (chamada + "<div>" + corpo + "</div>",
+                       chamada + "<article>" + corpo + "</article>",
+                       chamada + corpo.replace("<p>", '<p class="content-text__container theme">')):
+            self.assertIn("Parte 7.", sinopse.extrair_texto(pagina))
+
     def test_sem_cota_diaria_por_padrao(self):
         cliente, chamadas = self.cliente(self.bom)
         cache = {"_uso": {"dia": "hoje", "chamadas": 100_000}}

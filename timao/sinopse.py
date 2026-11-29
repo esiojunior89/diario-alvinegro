@@ -201,16 +201,34 @@ ESQUEMA = {"type": "object", "properties": {campo: {"type": "string"} for campo 
            "required": list(LIMITES), "additionalProperties": False}
 
 
+def _paragrafos(trecho_html):
+    textos = (limpar_html(html.unescape(p)) for p in re.findall(r"(?is)<p\b[^>]*>(.*?)</p>", trecho_html))
+    return "\n".join(p for p in textos if len(p) > 60 and not CHAMADAS.search(p))
+
+
+def extrair_texto(pagina):
+    """Corpo da reportagem. O primeiro <article> nem sempre é a matéria (no ge e na ESPN é um
+    cartão de outra chamada), então não basta olhar só para ele."""
+    pagina = re.sub(r"(?is)<(script|style|nav|footer|aside|figure)\b.*?</\1>", " ", pagina)
+    # o ge marca cada parágrafo da matéria com esta classe
+    marcados = re.findall(r"""(?is)<p\b[^>]*class=["'][^"']*content-text__container[^"']*["'][^>]*>.*?</p>""", pagina)
+    if marcados:
+        texto = _paragrafos(" ".join(marcados))
+        if len(texto) >= MINIMO_DE_MATERIAL:
+            return texto[:CARACTERES_POR_FONTE]
+    blocos = [_paragrafos(b) for b in re.findall(r"(?is)<article\b.*?</article>", pagina)]
+    melhor = max(blocos, key=len, default="")
+    if len(melhor) < MINIMO_DE_MATERIAL:
+        melhor = max(melhor, _paragrafos(pagina), key=len)
+    return melhor[:CARACTERES_POR_FONTE]
+
+
 def texto_da_pagina(url):
     try:
         pagina = baixar(url, 12)[:900_000].decode("utf-8", "replace")
     except Exception:
         return ""
-    pagina = re.sub(r"(?is)<(script|style|nav|footer|aside|figure)\b.*?</\1>", " ", pagina)
-    corpo = re.search(r"(?is)<article\b.*?</article>", pagina)
-    paragrafos = [limpar_html(html.unescape(p)) for p in
-                  re.findall(r"(?is)<p\b[^>]*>(.*?)</p>", corpo.group(0) if corpo else pagina)]
-    return "\n".join(p for p in paragrafos if len(p) > 60 and not CHAMADAS.search(p))[:CARACTERES_POR_FONTE]
+    return extrair_texto(pagina)
 
 
 def copia_trecho(ponto, materiais):
