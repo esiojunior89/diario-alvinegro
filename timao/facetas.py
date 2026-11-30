@@ -91,7 +91,7 @@ def foco(titulo):
 # ---------------------------------------------------------------- resultado de jogo
 
 _VERBO_DE_RESULTADO = (r"\b(vence|venceu|perde|perdeu|empata|empatou|goleia|goleou|bate|bateu|supera|superou|"
-                       r"derrota|derrotou|atropela|atropelou)\b|^ficha tecnica\b.*\d ?x ?\d|\d ?x ?\d .*\bveja (os )?gols\b")
+                       r"derrota|derrotou|atropela|atropelou|domina|dominou)\b|^ficha tecnica\b.*\d ?x ?\d|\d ?x ?\d .*\bveja (os )?gols\b")
 # textos que citam o resultado, mas contam outra coisa: continuam separados
 _OUTRO_ANGULO = (r"\b(apos|depois|antes|diz|afirma|fala\w*|analisa\w*|elogia\w*|exalta\w*|celebra|comemora\w*|lamenta\w*|"
                  r"explica\w*|revela\w*|coletiva|golaco|video|lesao|sente|substituid\w*|torcida|"

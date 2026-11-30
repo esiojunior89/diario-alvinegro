@@ -944,7 +944,8 @@ class ResultadoDoJogo(Base):
              ("band", "Corinthians vence o Grêmio por 3 a 1"),
              ("gazetaesportiva", "Corinthians vence, afunda Grêmio e encaminha permanência na Série A"),
              ("meutimao", "Corinthians vence o Grêmio com início avassalador e encaminha permanência na elite do Brasileirão"),
-             ("espn", "Corinthians 3 x 1 Grêmio: veja os gols da vitória do Timão no Brasileirão")]
+             ("espn", "Corinthians 3 x 1 Grêmio: veja os gols da vitória do Timão no Brasileirão"),
+             ("lance", "Corinthians domina Grêmio e respira na fuga do rebaixamento")]
 
     def textos(self, pares):
         return [Noticia(titulo=t, url=f"https://{v}.com/{i}", veiculo=v, publicado=1_795_000_000 + i * 60)
@@ -956,14 +957,14 @@ class ResultadoDoJogo(Base):
 
     def test_caso_real_o_mesmo_resultado_vira_uma_so_materia(self):
         grupos = self.grupos(self.reais)
-        self.assertEqual([len(g.membros) for g in grupos], [6])
+        self.assertEqual([len(g.membros) for g in grupos], [7])
 
     def test_notas_coletiva_gols_e_outro_adversario_continuam_separados(self):
         outros = [("ge", "Atuações do Corinthians: ataque dá show em vitória contra o Grêmio; dê suas notas"),
                   ("lance", "Diniz elogia ataque após Corinthians vencer o Grêmio"),
                   ("espn", "Corinthians vence o Remo por 2 a 0")]
         grupos = self.grupos(self.reais + outros)
-        self.assertEqual(sorted(len(g.membros) for g in grupos), [1, 1, 1, 6])
+        self.assertEqual(sorted(len(g.membros) for g in grupos), [1, 1, 1, 7])
 
     def test_materia_de_antes_do_jogo_nao_entra_no_grupo_do_resultado(self):
         antes = ("trivela", "Corinthians pode encaminhar permanência na Série A em duelo direto contra o Grêmio; veja tabela")
