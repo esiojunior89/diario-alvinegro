@@ -35,7 +35,10 @@ def modalidade(n):
         return "basquete"
     if "futsal" in texto:
         return "futsal"
-    if re.search(r"volei|handebol|natacao|\be-?sports\b|futebol americano|beach soccer|\bremo\b", texto):
+    # "Remo" é também um clube: só é a modalidade quando o título fala do esporte
+    if re.search(r"volei|handebol|natacao|\be-?sports\b|futebol americano|beach soccer|"
+                 r"\b(no|do|de) remo\b(?! x\b)(?=.*\b(remador\w*|regata\w*|barco\w*|atleta\w*|modalidade)\b)|\bremador\w*|\bregata\b",
+                 texto):
         return "outras"
     if base:
         idade = "sub" + (base.group(1) or "20")
@@ -83,6 +86,36 @@ def foco(titulo):
                 or re.match(rf"(?:{padrao})\b(?! x\b)(?! e corinthians)", t):
             return nome
     return "corinthians"
+
+
+# ---------------------------------------------------------------- resultado de jogo
+
+_VERBO_DE_RESULTADO = (r"\b(vence|venceu|perde|perdeu|empata|empatou|goleia|goleou|bate|bateu|supera|superou|"
+                       r"derrota|derrotou|atropela|atropelou)\b|^ficha tecnica\b.*\d ?x ?\d|\d ?x ?\d .*\bveja (os )?gols\b")
+# textos que citam o resultado, mas contam outra coisa: continuam separados
+_OUTRO_ANGULO = (r"\b(apos|depois|antes|diz|afirma|fala\w*|analisa\w*|elogia\w*|exalta\w*|celebra|comemora\w*|lamenta\w*|"
+                 r"explica\w*|revela\w*|coletiva|golaco|video|lesao|sente|substituid\w*|torcida|"
+                 r"publico|renda|arbitr\w*|memes|repercu\w*|tabela|classificacao|chances|precisa|busca|tenta|quer|pode|"
+                 r"caso|turno|retrospecto|historico|relembre|ultima vez|palpite\w*|onde assistir|eleicao)\b")
+
+
+def olha_para_a_frente(titulo):
+    """Título de antes do jogo: não pode ficar junto do relato do resultado."""
+    return bool(re.search(r"\b(pode|busca|tenta|precisa|quer|mira|enfrentar?|encara|escalad[oa]|escalacao|escalacoes|"
+                          r"relacionados|onde assistir|veja tabela|palpites?|se prepara)\b", normalizar(titulo))) \
+        and not conta_o_resultado(titulo)
+
+
+def eh_avaliacao(titulo):
+    """Notas e atuações dos jogadores."""
+    return bool(re.search(r"\b(atuacoes|notas?)\b", normalizar(titulo)))
+
+
+def conta_o_resultado(titulo):
+    """O título noticia como o jogo terminou."""
+    t = normalizar(titulo)
+    return (bool(re.search(_VERBO_DE_RESULTADO, t)) and not re.search(_OUTRO_ANGULO, t)
+            and not eh_avaliacao(titulo))
 
 
 # ---------------------------------------------------------------- placar

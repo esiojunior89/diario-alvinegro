@@ -938,5 +938,45 @@ class ManchetesDeJogo(unittest.TestCase):
         self.assertEqual(destaque.envelhecer([self.jogo("in")], self.inicio + 4 * 3600)[0]["estado"], "post")
 
 
+class ResultadoDoJogo(Base):
+    reais = [("metropoles", "Corinthians vence o Grêmio e afunda o Tricolor na zona de rebaixamento"),
+             ("meutimao", "Ficha técnica: Corinthians 3 x 1 Grêmio"),
+             ("band", "Corinthians vence o Grêmio por 3 a 1"),
+             ("gazetaesportiva", "Corinthians vence, afunda Grêmio e encaminha permanência na Série A"),
+             ("meutimao", "Corinthians vence o Grêmio com início avassalador e encaminha permanência na elite do Brasileirão"),
+             ("espn", "Corinthians 3 x 1 Grêmio: veja os gols da vitória do Timão no Brasileirão")]
+
+    def textos(self, pares):
+        return [Noticia(titulo=t, url=f"https://{v}.com/{i}", veiculo=v, publicado=1_795_000_000 + i * 60)
+                for i, (v, t) in enumerate(pares)]
+
+    def grupos(self, pares):
+        veiculos = json.loads((Path(__file__).parents[1] / "config" / "fontes.json").read_text(encoding="utf-8"))["veiculos"]
+        return dedup.agrupar(self.textos(pares), veiculos)[0]
+
+    def test_caso_real_o_mesmo_resultado_vira_uma_so_materia(self):
+        grupos = self.grupos(self.reais)
+        self.assertEqual([len(g.membros) for g in grupos], [6])
+
+    def test_notas_coletiva_gols_e_outro_adversario_continuam_separados(self):
+        outros = [("ge", "Atuações do Corinthians: ataque dá show em vitória contra o Grêmio; dê suas notas"),
+                  ("lance", "Diniz elogia ataque após Corinthians vencer o Grêmio"),
+                  ("espn", "Corinthians vence o Remo por 2 a 0")]
+        grupos = self.grupos(self.reais + outros)
+        self.assertEqual(sorted(len(g.membros) for g in grupos), [1, 1, 1, 6])
+
+    def test_materia_de_antes_do_jogo_nao_entra_no_grupo_do_resultado(self):
+        antes = ("trivela", "Corinthians pode encaminhar permanência na Série A em duelo direto contra o Grêmio; veja tabela")
+        grupos = self.grupos([antes, self.reais[3], self.reais[0]])
+        self.assertEqual(sorted(len(g.membros) for g in grupos), [1, 2])
+
+    def test_remo_adversario_e_futebol_principal(self):
+        for titulo in ("Corinthians vence o Remo por 2 a 0", "Remo x Corinthians: onde assistir",
+                       "Corinthians divulga relacionados para enfrentar o Remo"):
+            self.assertEqual(facetas.modalidade(self.textos([("ge", titulo)])[0]), "principal", titulo)
+        regata = self.textos([("ge", "Remadores do Corinthians vencem regata")])[0]
+        self.assertEqual(facetas.modalidade(regata), "outras")
+
+
 if __name__ == "__main__":
     unittest.main()

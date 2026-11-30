@@ -75,6 +75,9 @@ class Analise:
     foco: str
     escalacao: bool
     foto: str
+    resultado: bool = False    # noticia como terminou um jogo do Corinthians
+    avaliacao: bool = False    # notas e atuações
+    futuro: bool = False       # título de antes do jogo
 
 
 def analisar(n):
@@ -94,6 +97,10 @@ def analisar(n):
         aspas=fc.aspas(n.titulo), evento=fc.evento(n.titulo, tipo), foco=fc.foco(n.titulo),
         foto=chave_foto(n.imagem),
         escalacao=bool(re.search(r"escalac|provavel time", normalizar(n.titulo))),
+        resultado=bool(len(clubes) == 1 and fc.conta_o_resultado(n.titulo)
+                       and re.search(r"corinthians|\btimao\b", normalizar(n.titulo + " " + lead))),
+        avaliacao=fc.eh_avaliacao(n.titulo),
+        futuro=fc.olha_para_a_frente(n.titulo),
     )
 
 
@@ -124,6 +131,12 @@ class Pesos:
 TIPOS_ISOLADOS = {"guia", "aovivo", "palpite", "perfil", "contas", "opiniao", "agenda", "explicador"}
 
 
+def mesmo_resultado(a, b):
+    """Um time joga no máximo uma vez por dia: dois relatos do resultado contra o mesmo adversário."""
+    return (a.resultado and b.resultado and a.clubes == b.clubes
+            and abs(a.noticia.publicado - b.noticia.publicado) <= 14 * HORA)
+
+
 def veto(a, b):
     """Retorna o motivo que proíbe a junção, ou None."""
     intervalo = abs(a.noticia.publicado - b.noticia.publicado)
@@ -137,7 +150,12 @@ def veto(a, b):
         return "adversário"
     if a.placar and b.placar and a.placar != b.placar:
         return "placar"
-    if a.tipo in ("noticia", "escalacao") and b.tipo in ("noticia", "escalacao") and a.foco != b.foco:
+    if a.avaliacao != b.avaliacao:
+        return "notas e atuações"
+    if (a.resultado and b.futuro) or (b.resultado and a.futuro):
+        return "antes x depois do jogo"
+    if a.tipo in ("noticia", "escalacao") and b.tipo in ("noticia", "escalacao") and a.foco != b.foco \
+            and not mesmo_resultado(a, b):   # "Grêmio perde para o Corinthians" conta o mesmo jogo
         return "time em foco"
     return None
 
@@ -162,6 +180,10 @@ def comparar(a, b, pesos):
     # Colunas de opinião são textos autorais: só o mesmo título as une.
     if a.tipo == "opiniao":
         return 0.0, "opinião"
+
+    # "mesma pauta" mantém à vista os dois links quando são do mesmo veículo
+    if a.tipo == b.tipo == "noticia" and mesmo_resultado(a, b):
+        return 0.87, "mesma pauta: resultado do mesmo jogo"
 
     if a.tipo in ("guia", "aovivo") and a.tipo == b.tipo:
         if a.clubes & b.clubes and intervalo <= 40 * HORA:
