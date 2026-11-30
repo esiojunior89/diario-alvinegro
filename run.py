@@ -115,6 +115,13 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
         print(f"  IA: {com_resumo} notícias com resumo; chamadas de resumo hoje: "
               f"{sinopses.get('_uso', {}).get('chamadas', 0)}")
         print(f"  IA sem resumo -> {sinopse.por_que_sem_resumo(materias, sinopses)}")
+        novos = [m for m in materias if m.resumo_ia and sinopses.get(m.principal.url, {}).get("v") == sinopse.VERSAO]
+        pequenos = [m for m in novos if sinopse.curtos(m.resumo_ia)]
+        totais = sorted(sum(map(len, m.resumo_ia)) for m in novos)
+        print(f"  tamanho dos resumos: {len(novos)} na regra nova; {len(novos) - len(pequenos)} com 100/300/100 ou "
+              f"mais; {len(pequenos)} abaixo; mediana {totais[len(totais) // 2] if totais else 0} caracteres")
+        for m in pequenos[:15]:
+            print(f"  abaixo do tamanho {[len(p) for p in m.resumo_ia]} {m.principal.url}")
         for m in [m for m in materias if not m.resumo_ia][:20]:
             estado = sinopses.get(m.principal.url, {})
             print(f"  sem resumo [tentativas {estado.get('tentativas', 0)}] {m.principal.url} -> "

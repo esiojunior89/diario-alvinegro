@@ -378,10 +378,57 @@ class Sinopse(unittest.TestCase):
         self.assertIn("quatro concorrentes", pontos[0][0])
 
     texto = ("O clube informou nesta tarde que o atacante assinou contrato válido por 3 temporadas "
-             "e já treina com o elenco principal no centro de treinamento. ") * 6
-    bom = {"introducao": "Clube acerta com um atacante.",
-           "principal": "O vínculo dura 3 temporadas e o jogador já participa das atividades do time.",
-           "encerramento": ""}
+             "e já treina com o elenco principal no centro de treinamento. ") * 8
+    bom = {"introducao": "O Corinthians acertou a chegada de um novo atacante, que passa a reforçar o grupo principal "
+                         "a partir de agora.",
+           "principal": "O vínculo assinado dura 3 temporadas, segundo o comunicado divulgado pelo próprio clube. O "
+                        "jogador já participa das atividades ao lado dos companheiros, no local onde o time costuma se "
+                        "preparar. A informação foi confirmada no período da tarde, e o reforço passa a ser mais uma "
+                        "opção para o setor ofensivo da equipe profissional.",
+           "encerramento": "Com o acordo já fechado, o atacante segue a preparação junto do restante dos atletas do "
+                           "grupo principal."}
+    curto = {"introducao": "Clube acerta com um atacante.",
+             "principal": "O vínculo dura 3 temporadas e o jogador já participa das atividades do time.",
+             "encerramento": ""}
+
+    def test_resumo_curto_e_devolvido_para_a_ia_com_o_tamanho_exigido(self):
+        cliente, chamadas = self.cliente(self.curto, self.bom)
+        [materia], cache = self.materias("Corinthians anuncia reforço"), {}
+        self.gerar([materia], cache, cliente)
+        self.assertEqual(len(chamadas), 2)
+        self.assertIn("principal ficou com 76 caracteres e precisa de 300 a 430", chamadas[1]["messages"][0]["content"])
+        salvo = sinopse.resumo_salvo(cache, materia.principal.url)
+        self.assertEqual(sinopse.curtos(salvo), [])
+        self.assertGreaterEqual(sum(map(len, salvo)), 500)
+
+    def test_ia_que_insiste_no_curto_para_no_terceiro_pedido_e_materia_curta_nao_insiste(self):
+        cliente, chamadas = self.cliente(self.curto)
+        [materia], cache = self.materias("Corinthians anuncia reforço"), {}
+        for _ in range(3):
+            self.gerar([materia], cache, cliente)
+        self.assertEqual(len(chamadas), sinopse.PEDIDOS_POR_RESUMO)
+        self.assertTrue(sinopse.resumo_salvo(cache, materia.principal.url), "melhor o curto do que nenhum")
+        cliente, chamadas = self.cliente(self.curto)
+        sinopse.gerar_com_ia(self.materias("Corinthians anuncia reforço"), {}, cliente, dia="hoje",
+                             ler=lambda url: self.texto[:600])
+        self.assertEqual(len(chamadas), 1, "reportagem curta não sustenta 500 caracteres")
+
+    def test_resumo_da_regra_anterior_fica_no_ar_ate_o_novo_ficar_pronto(self):
+        [materia] = self.materias("Corinthians anuncia reforço")
+        url = materia.principal.url
+        antigo = {"v": 2, "listas": sinopse.VERSAO_DAS_LISTAS, "aspas_v": sinopse.VERSAO_DAS_ASPAS,
+                  "resumo": ["Antigo.", "Curto.", ""]}
+        cache = {url: dict(antigo)}
+        self.assertTrue(sinopse.resumo_salvo(cache, url))
+        recusa, _ = self.cliente("refusal")
+        self.gerar([materia], cache, recusa)
+        self.assertEqual(sinopse.resumo_salvo(cache, url)[0], "Antigo.")
+        cliente, chamadas = self.cliente(self.bom)
+        self.gerar([materia], cache, cliente)
+        self.gerar([materia], cache, cliente)
+        self.assertEqual(len(chamadas), 1)
+        self.assertEqual(sinopse.resumo_salvo(cache, url)[0], self.bom["introducao"])
+
 
     def cliente(self, *respostas):
         """Cada item é um dict (resposta), uma string (stop_reason) ou uma exceção."""
