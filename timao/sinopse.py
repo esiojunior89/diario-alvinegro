@@ -14,7 +14,8 @@ from collections import Counter
 from datetime import datetime, timezone
 
 from .coletor import baixar, limpar_html
-from . import aspas, gols
+from . import aspas, gols, notas
+from .facetas import eh_avaliacao
 from .texto import chave_titulo, termos
 
 MAX_PONTOS = 5
@@ -182,6 +183,7 @@ MINIMO_DE_MATERIAL = 350
 VERSAO_DAS_LISTAS = 1
 VERSAO_DAS_ASPAS = 1
 VERSAO_DOS_GOLS = 2
+VERSAO_DAS_NOTAS = 1
 FONTES_RESERVA = 3              # outras fontes tentadas se a principal não abrir
 PROMETE_LISTA = re.compile(r"(?i)escala|relacionad|desfalqu|pendurad|chapas|prov[aá]vel time|"
                            r"candidatos|veja os|confira os|tabela|datas")
@@ -223,6 +225,9 @@ Regras:
   desfalques, pendurados, chapas, escalados, jogos), preencha lista_titulo e lista com TODOS os itens
   da reportagem, um por elemento, com os nomes escritos como nela. A lista não tem limite de
   caracteres. Se não houver lista, deixe lista_titulo vazio e lista vazia. Não resuma uma lista;
+- numa matéria de notas ou atuações, o objetivo são as avaliações: o site mostra à parte a lista
+  completa de notas, então não faça um relato do jogo nem repita a lista; em principal diga quem teve
+  as maiores e a menor nota, com os nomes, as notas e o motivo que a reportagem dá;
 - se a reportagem trouxer a escalação de 11 jogadores, o site a mostra à parte: não a repita em
   nenhum campo; em principal fale das dúvidas, retornos e desfalques;
 - use somente fatos escritos na reportagem; não deduza nem complete com o que você sabe;
@@ -268,6 +273,11 @@ def extrair_texto(pagina):
     """Corpo da reportagem. O primeiro <article> nem sempre é a matéria (no ge e na ESPN é um
     cartão de outra chamada), então não basta olhar só para ele."""
     pagina = re.sub(r"(?is)<(script|style|nav|footer|aside|figure)\b.*?</\1>", " ", pagina)
+    # notas do ge: cada comentário vai junto do nome e da nota, senão não se sabe de quem se fala
+    avaliados = notas.cartoes(pagina)
+    if avaliados:
+        return "\n".join(f"{nome} ({posicao}), nota {nota}: {comentario}"
+                         for nome, posicao, nota, comentario in avaliados)[:CARACTERES_POR_FONTE]
     # o ge marca cada parágrafo da matéria com esta classe
     marcados = re.findall(r"""(?is)<p\b[^>]*class=["'][^"']*content-text__container[^"']*["'][^>]*>.*?</p>""", pagina)
     if marcados:
@@ -448,6 +458,8 @@ def lista_salva(cache, url):
 
 def _desatualizado(estado, titulo):
     """Resumo feito antes de as listas serem exigidas, numa matéria cujo título promete uma."""
+    if "resumo" in estado and eh_avaliacao(titulo) and estado.get("notas_v") != VERSAO_DAS_NOTAS:
+        return True                     # feito quando a IA não recebia os nomes nem as notas
     return ("resumo" in estado and estado.get("listas") != VERSAO_DAS_LISTAS
             and bool(PROMETE_LISTA.search(titulo)))
 
@@ -589,7 +601,7 @@ def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_
                             "revisao": revisao, "aspas": [list(f) for f in falas],
                             "aspas_v": VERSAO_DAS_ASPAS, "gols_v": VERSAO_DOS_GOLS, "texto_lido": marca,
                             "jogo": jogo if gols.pede_placar(n.titulo) else {},
-                            "lido_em": datetime.now(timezone.utc).timestamp()}
+                            "notas_v": VERSAO_DAS_NOTAS, "lido_em": datetime.now(timezone.utc).timestamp()}
         else:
             recusadas += 1
             if anterior:                    # a nova versão reprovou: fica a que já estava no ar

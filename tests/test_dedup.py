@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from timao import agenda, aspas, campo, coletor, datas, dedup, destaque, edicao, escalacao, facetas, gols, juiz_ia, saude, sinopse, site
+from timao import agenda, aspas, campo, coletor, datas, dedup, destaque, edicao, escalacao, facetas, gols, juiz_ia, notas, saude, sinopse, site
 from timao.bloqueio import Bloqueio
 from timao.modelo import Noticia
 
@@ -1025,6 +1025,45 @@ class ResultadoDoJogo(Base):
             self.assertEqual(facetas.modalidade(self.textos([("ge", titulo)])[0]), "principal", titulo)
         regata = self.textos([("ge", "Remadores do Corinthians vencem regata")])[0]
         self.assertEqual(facetas.modalidade(regata), "outras")
+
+
+class Notas(unittest.TestCase):
+    @staticmethod
+    def pagina(quantos=9, nota="6.5"):
+        nomes = ["Hugo Souza", "Matheuzinho", "André Ramalho", "Gustavo Henrique", "Angileri", "Breno Bidon",
+                 "Carrillo", "Raniele", "Kaio César", "Yuri Alberto"]
+        cartao = ('<li class="card-player" data-atleta-id="1"> <div class="card-player__header" data-name-player="{n}" '
+                  'data-pos-player="MEI"></div><span class="describe"> nota ge </span> <span class="big '
+                  'card-player__scores__score__value-ge-score__value"> {v} </span><span class="describe"> público </span>'
+                  '<span class="big card-player__scores__score__value-public-score__value"> 2.0 </span>'
+                  '<div class="card-player__resume"> <p>Fez boa partida e ajudou bastante a equipe no setor.</p> </div> </li>')
+        return "<ul>" + "".join(cartao.format(n=n, v=nota) for n in nomes[:quantos]) + "</ul>"
+
+    def test_copia_a_nota_do_veiculo_e_nao_a_do_publico(self):
+        achados = notas.cartoes(self.pagina())
+        self.assertEqual(len(achados), 9)
+        self.assertEqual(achados[0][:3], ("Hugo Souza", "MEI", "6,5"))
+        self.assertEqual(notas.cartoes(self.pagina(quantos=3)), [], "leitura incompleta não é mostrada")
+        self.assertEqual(notas.cartoes(self.pagina(nota="65")), [])
+
+    def test_a_ia_recebe_cada_comentario_com_nome_e_nota(self):
+        self.assertIn("Hugo Souza (MEI), nota 6,5: Fez boa partida", sinopse.extrair_texto(self.pagina()))
+
+    def test_modal_mostra_a_lista_e_resumo_antigo_de_atuacoes_e_refeito(self):
+        grupos, _ = dedup.agrupar([n("ge", "Atuações do Corinthians: ataque dá show; dê suas notas")], VEICULOS)
+        [materia] = edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
+        notas.completar([materia], {}, ler=lambda url: self.pagina())
+        pagina = site.Pagina(CONFIG, [materia], AGORA).html()
+        self.assertIn('class="notas"', pagina)
+        self.assertIn("<b>Yuri Alberto</b>", self.pagina_com_dez(materia))
+        antigo = {"resumo": ["a", "b", "c"], "v": sinopse.VERSAO, "listas": sinopse.VERSAO_DAS_LISTAS}
+        self.assertTrue(sinopse._desatualizado(antigo, materia.principal.titulo))
+        self.assertFalse(sinopse._desatualizado(antigo, "Corinthians treina"))
+
+    def pagina_com_dez(self, materia):
+        materia.notas = ()
+        notas.completar([materia], {}, ler=lambda url: self.pagina(quantos=10))
+        return site.Pagina(CONFIG, [materia], AGORA).html()
 
 
 if __name__ == "__main__":

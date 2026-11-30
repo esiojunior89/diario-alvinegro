@@ -14,7 +14,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from timao import agenda, armazenamento as arq
-from timao import coletor, datas, dedup, destaque, edicao, escalacao, facetas, juiz_ia, midia, relatorio, saude as saude_mod, sinopse
+from timao import coletor, datas, dedup, destaque, edicao, escalacao, facetas, juiz_ia, midia, notas, relatorio, saude as saude_mod, sinopse
 from timao.bloqueio import Bloqueio
 from timao.site import Pagina
 
@@ -88,6 +88,12 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
         escalacao.completar(materias, times, sinopse.texto_da_pagina, facetas.foco)
         arq.gravar_json(DADOS / "escalacoes.json", times)
         print(f"  escalações completas: {sum(1 for m in materias if m.escalacao)}")
+
+    avaliacoes = arq.ler_json(DADOS / "notas.json", {})
+    if not offline:  # cópia direta das notas, sem IA e sem custo
+        notas.completar(materias, avaliacoes)
+        arq.gravar_json(DADOS / "notas.json", avaliacoes)
+        print(f"  matérias com lista de notas: {sum(1 for m in materias if m.notas)}")
 
     sinopses = arq.ler_json(DADOS / "sinopses.json", {})
     if usar_ia or resumos_ia:

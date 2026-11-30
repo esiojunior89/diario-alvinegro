@@ -123,7 +123,7 @@ class Pagina:
 
     def listas(self, m):
         """O que o leitor quer inteiro: a escalação e as listas prometidas pelo título."""
-        blocos = self.placar(m)
+        blocos = self.placar(m) + self.notas(m)
         if m.escalacao:
             rotulo, time, veiculo = m.escalacao
             campo = desenhar_campo(time.rstrip("."))
@@ -135,12 +135,26 @@ class Pagina:
         # a escalação já copiada da matéria vale mais que uma lista de escalados feita pela IA,
         # e o placar substitui a lista de gols
         if m.lista_ia and not (m.escalacao and "escala" in m.lista_ia[0].lower()) \
+                and not (m.notas and "nota" in m.lista_ia[0].lower()) \
                 and "gol" not in m.lista_ia[0].lower():
             rotulo, itens = m.lista_ia
             blocos += (f'<section class="sinopse"><p class="fontes-rotulo">{escape(rotulo)}</p><ul>'
                        + "".join(f"<li>{escape(i)}</li>" for i in itens)
                        + '</ul><p class="aviso">Lista montada por inteligência artificial. Confira no original.</p></section>')
         return blocos
+
+    def notas(self, m):
+        """Notas dos jogadores, copiadas da matéria de atuações."""
+        if not m.notas:
+            return ""
+        veiculo, avaliados = m.notas
+        nome_do_veiculo = escape(self.veiculos[veiculo]["nome"])
+        linhas = "".join(
+            f'<li><div><b>{escape(nome)}</b> <span class="origem">{escape(posicao)}</span></div>'
+            f"<strong>{escape(nota)}</strong></li>" for nome, posicao, nota in avaliados)
+        return (f'<section class="notas"><p class="fontes-rotulo">Notas do {nome_do_veiculo}</p><ul>{linhas}</ul>'
+                f'<p class="aviso">Notas dadas pelo {nome_do_veiculo}, na ordem da reportagem. A avaliação do público '
+                f"não aparece aqui.</p></section>")
 
     def falas(self, m):
         """Aspas da reportagem, no estilo de "olho" entre fios finos."""

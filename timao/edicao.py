@@ -32,6 +32,7 @@ class Materia:
     aspas: tuple = ()        # ((fala, autor), ...) conferidas na reportagem
     jogo: dict = None        # placar e gols de matéria de jogo
     jogo_lido_em: float = 0
+    notas: tuple = ()        # (veículo, ((nome, posição, nota), ...))
     trechos: tuple = ()      # frases-chave da matéria principal (sem custo)
 
 
