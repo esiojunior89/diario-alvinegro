@@ -1,4 +1,4 @@
-# Diário Alvinegro
+# Tobogã Alvinegro
 
 Agregador de notícias do Corinthians em formato de jornal. Cada história aparece **uma vez**: a
 versão do veículo mais bem avaliado é a principal, e as demais ficam no fim dela, em

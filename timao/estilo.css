@@ -75,6 +75,9 @@ a:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
   #ao-vivo { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 340px; margin: 0; }
 }
 .cabecalho h1 { font-family: var(--fonte-titulo); font-size: calc(var(--altura-logo) / 2); line-height: 1; }
+.cabecalho h1 span { display: block; font-size: 1.2em; font-weight: 800; font-optical-sizing: auto; font-variation-settings: "opsz" 72; line-height: .84; letter-spacing: -.025em; color: #424242; }
+.cabecalho h1 span:first-child { padding-top: 6px; }
+.cabecalho h1 span:last-of-type { margin-bottom: 14px; }
 .cabecalho h1 img { display: block; margin: 0 auto 8px; width: auto; height: var(--altura-logo); max-width: 100%; object-fit: contain; }
 .cabecalho p { font-style: italic; color: var(--linha-fina); font-size: 14px; }
 nav { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 26px; padding: 9px 0; border-top: 1px solid var(--fio-cabecalho); border-bottom: 1px solid var(--fio-cabecalho); font-size: 12px; font-weight: 400; letter-spacing: .06em; text-transform: uppercase; color: var(--secoes); }

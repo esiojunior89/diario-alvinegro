@@ -40,8 +40,8 @@ def quando(instante, agora):
 def logotipo(site):
     """Arte do título; sem `logo` na configuração, o nome sai em texto."""
     nome = escape(site["nome"])
-    if not site.get("logo"):
-        return nome
+    if not site.get("logo"):      # uma palavra por linha, como na arte do título
+        return "".join(f"<span>{escape(palavra)}</span> " for palavra in site["nome"].split()).strip()
     return f'<img src="{escape(site["logo"])}" alt="{nome}" width="1882" height="604">'
 
 

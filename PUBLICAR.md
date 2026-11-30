@@ -9,7 +9,7 @@ logotipo e o selo.
 ## Passo a passo
 1. No GitHub, em **Settings → Emails**, marque **Keep my email addresses private** e anote o
    endereço `...@users.noreply.github.com`.
-2. Crie um repositório **público** e vazio (sem README), por exemplo `diario-alvinegro`.
+2. Crie um repositório **público** e vazio (sem README), por exemplo `toboga-alvinegro`.
 3. No PowerShell, trocando `SEU-USUARIO` e o e-mail:
 
    ```powershell
@@ -20,12 +20,12 @@ logotipo e o selo.
    git add .
    git status          # confira: data/ e public/ não devem aparecer
    git commit -m "Primeira versão do site"
-   git remote add origin https://github.com/SEU-USUARIO/diario-alvinegro.git
+   git remote add origin https://github.com/SEU-USUARIO/toboga-alvinegro.git
    ```
 4. No repositório, em **Settings → Pages → Build and deployment → Source**, escolha **GitHub Actions**.
 5. Envie o projeto: `git push -u origin main`.
 6. Abra a aba **Actions** e acompanhe "Publicar o site". Ao terminar, o endereço será
-   `https://SEU-USUARIO.github.io/diario-alvinegro/`.
+   `https://SEU-USUARIO.github.io/toboga-alvinegro/`.
 
 ## Como saber se funcionou
 Na página de cada execução, o resumo **Saúde das fontes** mostra quantos itens cada portal entregou.
@@ -54,7 +54,7 @@ refaz) ou em `resumos_bloqueados` (volta para a versão gratuita). Depois envie 
 1. No [Console da Anthropic](https://console.anthropic.com), coloque créditos, defina um **limite de
    gastos** e crie uma chave de API. (A cobrança é separada da assinatura do Claude.)
 2. Guarde a chave como segredo do repositório, sem colocá-la em arquivo ou conversa:
-   `gh secret set ANTHROPIC_API_KEY --repo SEU-USUARIO/diario-alvinegro` (cole quando for pedido),
+   `gh secret set ANTHROPIC_API_KEY --repo SEU-USUARIO/toboga-alvinegro` (cole quando for pedido),
    ou em **Settings → Secrets and variables → Actions → New repository secret**.
 3. Na aba **Actions**, rode "Publicar o site" (**Run workflow**). No registro do passo "Montar a
    edição" aparece quantas notícias têm resumo e quantas chamadas foram feitas no dia.
