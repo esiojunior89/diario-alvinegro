@@ -107,8 +107,7 @@ figure img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cov
 .assinatura { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 8px 0; color: var(--chapeu); font-size: var(--t-assinatura); line-height: 1.3; }
 .assinatura strong { font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
 .assinatura > span:last-child { font-style: italic; }
-.icone { width: 16px; height: 16px; border-radius: 3px; flex: none; }
-.letra { display: inline-flex; align-items: center; justify-content: center; background: var(--titulo); color: #fff; font: 700 9px var(--fonte-sans); }
+.icone { display: inline-block; width: 11px; height: 11px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .22); }
 
 /* fontes adicionais: ícone + título, no fim da matéria principal */
 .fontes { margin-top: 11px; padding-top: 8px; border-top: 1px dotted var(--linha); }
@@ -116,7 +115,7 @@ figure img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cov
 .fontes ul { list-style: none; }
 .fontes li a { display: flex; gap: 7px; align-items: flex-start; padding: 3px 0; font-size: 12px; line-height: 1.35; color: var(--texto); }
 .fontes li a:hover span.t { text-decoration: underline; }
-.fontes .icone { width: 14px; height: 14px; margin-top: 1px; }
+.fontes .icone { margin-top: 4px; }
 .fontes summary { cursor: pointer; font-size: 11.5px; color: var(--azul); padding: 4px 0; }
 
 /* últimas */

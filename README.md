@@ -2,7 +2,7 @@
 
 Agregador de notícias do Corinthians em formato de jornal. Cada história aparece **uma vez**: a
 versão do veículo mais bem avaliado é a principal, e as demais ficam no fim dela, em
-"Também em", com ícone e título.
+"Também em", com uma bolinha nas cores do veículo e o título.
 
 ## Como usar
 

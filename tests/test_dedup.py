@@ -289,15 +289,16 @@ class AssuntoBloqueado(unittest.TestCase):
 
 
 class Pagina(unittest.TestCase):
-    def test_fonte_adicional_aparece_com_icone_e_titulo_sem_injecao(self):
+    def test_fonte_adicional_aparece_com_bolinha_e_titulo_sem_injecao(self):
         noticias = [n("ge", "Sergio Janikian é eleito novo presidente do Corinthians"),
                     n("cnnbrasil", "Sergio Janikian é eleito presidente do Corinthians <script>x</script>")]
         grupos, _ = dedup.agrupar(noticias, VEICULOS)
         materias = edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
-        pagina = site.Pagina(CONFIG, materias, {"cnnbrasil"}, AGORA).html()
+        pagina = site.Pagina(CONFIG, materias, AGORA).html()
         self.assertEqual(pagina.count('<article class="materia'), 1)
         self.assertNotIn("Também em", pagina)
-        self.assertIn('src="icones/cnnbrasil.png"', pagina)
+        self.assertIn('<span class="icone" style="background:', pagina)
+        self.assertNotIn('src="icones/', pagina, "o logotipo dos veículos não é usado")
         self.assertNotIn("<script>x", pagina)
 
 
@@ -308,7 +309,7 @@ class Leitor(unittest.TestCase):
             n("ge", "Corinthians anuncia reforço para a temporada", resumo=longo),
             n("terra", "Corinthians anuncia reforço para a próxima temporada")], VEICULOS)
         materias = edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
-        return site.Pagina(CONFIG, materias, set(), AGORA).html(), materias[0]
+        return site.Pagina(CONFIG, materias, AGORA).html(), materias[0]
 
     def test_titulo_abre_o_leitor_e_continua_apontando_para_o_original(self):
         pagina, materia = self.pagina()
@@ -487,7 +488,7 @@ class Sinopse(unittest.TestCase):
         self.assertIn("próxima temporada", chamadas[0]["messages"][0]["content"])
         materia.resumo_ia = sinopse.resumo_salvo(cache, materia.principal.url)
         materia.fonte_resumo = sinopse.fonte_do_resumo(cache, materia.principal.url)
-        pagina = site.Pagina(CONFIG, [materia], set(), AGORA).html()
+        pagina = site.Pagina(CONFIG, [materia], AGORA).html()
         self.assertIn("a partir da reportagem de Lance!", pagina)
 
     def test_resumo_marcado_para_refazer_e_pedido_de_novo_uma_vez(self):
@@ -528,7 +529,7 @@ class Sinopse(unittest.TestCase):
         sinopse.gerar_com_ia([materia], cache, cliente, dia="hoje",
                              ler=lambda url: self.texto + " Segundo o boletim de ocorrência, houve agressão.")
         self.assertEqual(len(chamadas), 1)
-        pagina = site.Pagina(CONFIG, [materia], set(), AGORA).html()
+        pagina = site.Pagina(CONFIG, [materia], AGORA).html()
         self.assertIn("DETALHE-DO-CASO", pagina)
         self.assertNotIn("apenas o título e as fontes", pagina)
 
@@ -555,7 +556,7 @@ class Sinopse(unittest.TestCase):
     def test_modal_mostra_as_tres_partes_com_aviso(self):
         [materia] = self.materias("Corinthians anuncia reforço")
         materia.resumo_ia = ("Intro do resumo.", "Parte principal.", "Fecho com data.")
-        pagina = site.Pagina(CONFIG, [materia], set(), AGORA).html()
+        pagina = site.Pagina(CONFIG, [materia], AGORA).html()
         for trecho in ("Intro do resumo.", "Parte principal.", "Fecho com data.",
                        "Resumo feito por inteligência artificial"):
             self.assertIn(trecho, pagina)
@@ -628,7 +629,7 @@ class Escalacao(unittest.TestCase):
         grupos, _ = dedup.agrupar([n("ge", "Escalação do Corinthians: Seedorf faz mistério")], VEICULOS)
         materias = edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
         escalacao.completar(materias, {}, lambda url: self.materia, facetas.foco)
-        pagina = site.Pagina(CONFIG, materias, set(), AGORA).html()
+        pagina = site.Pagina(CONFIG, materias, AGORA).html()
         for nome in ("Hugo Souza", "Matheuzinho", "João Pedro Tchoca", "Gustavo Henrique", "Fabrizio Angileri",
                      "Breno Bidon", "Raniele", "Rodrigo Garro", "Kaio César", "Memphis Depay", "Matheus Bidu"):
             self.assertIn(nome, pagina)
@@ -683,7 +684,7 @@ class Aspas(unittest.TestCase):
         grupos, _ = dedup.agrupar([n("ge", "Presidente fala sobre o momento")], VEICULOS)
         [materia] = edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
         materia.resumo_ia, materia.aspas = ("Intro.", "Principal.", ""), (("Uma fala conferida.", "Janikian"),)
-        pagina = site.Pagina(CONFIG, [materia], set(), AGORA).html()
+        pagina = site.Pagina(CONFIG, [materia], AGORA).html()
         self.assertIn("O que disseram", pagina)
         self.assertIn("“Uma fala conferida.”", pagina)
 
@@ -770,7 +771,7 @@ class Gols(unittest.TestCase):
         grupos, _ = dedup.agrupar([n("lance", "Veja gols em Corinthians x Grêmio")], VEICULOS)
         [materia] = edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
         materia.jogo, materia.jogo_lido_em = gols.validar(self.resposta(), self.texto), AGORA
-        pagina = site.Pagina(CONFIG, [materia], set(), AGORA).html()
+        pagina = site.Pagina(CONFIG, [materia], AGORA).html()
         for trecho in ("<strong>3 x 1</strong>", "Francis Amuzu", "gol contra · gol do Corinthians", "Não é tempo real"):
             self.assertIn(trecho, pagina)
 

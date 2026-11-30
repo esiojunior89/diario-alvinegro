@@ -144,14 +144,12 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
     manchete, capa_ao_vivo, explicacao = destaque.definir(materias, jogos, agora)
     print(f"  destaque -> {explicacao}")
 
-    icones = (midia.baixar_icones(veiculos, PUBLICO / "icones") if not offline
-              else {p.stem for p in (PUBLICO / "icones").glob("*.png")})
     PUBLICO.mkdir(exist_ok=True)
     for arquivo_fixo in ("estilo.css", "leitor.js", "placar.js", "icone-32.png", "icone-180.png", "icone-512.png"):
         shutil.copyfile(RAIZ / "timao" / arquivo_fixo, PUBLICO / arquivo_fixo)
     if config["site"].get("logo"):
         shutil.copyfile(RAIZ / "timao" / config["site"]["logo"], PUBLICO / config["site"]["logo"])
-    pagina = Pagina(config, materias, icones, agora, proximo=proximo, destaque=manchete, capa_ao_vivo=capa_ao_vivo,
+    pagina = Pagina(config, materias, agora, proximo=proximo, destaque=manchete, capa_ao_vivo=capa_ao_vivo,
                     pode_mostrar=lambda frase: not bloqueio.titulo_do_rival(frase)).html()
     # trava final: confere cada texto que vai aparecer; se algo escapar, não publica
     exibidas = [x for m in materias for x in (m.principal, *m.adicionais)]

@@ -46,23 +46,30 @@ def logotipo(site):
 
 
 class Pagina:
-    def __init__(self, config, materias, icones, agora, pode_mostrar=lambda texto: True, proximo=None,
+    def __init__(self, config, materias, agora, pode_mostrar=lambda texto: True, proximo=None,
                  destaque=None, capa_ao_vivo=None):
         self.destaque = destaque           # manchete obrigatória (jogo ao vivo ou pós-jogo)
         self.capa_ao_vivo = capa_ao_vivo   # (matéria, id do jogo): capa que o placar.js liga na hora do jogo
         self.proximo = proximo
         self.pode_mostrar = pode_mostrar   # filtro de assuntos bloqueados
-        self.config, self.materias, self.icones, self.agora = config, materias, icones, agora
+        self.config, self.materias, self.agora = config, materias, agora
         self.veiculos = config["veiculos"]
 
     def link(self, url, dentro, extra=""):
         return f'<a href="{escape(url)}" target="_blank" rel="noopener noreferrer"{extra}>{dentro}</a>'
 
     def icone(self, chave):
-        nome = escape(self.veiculos[chave]["nome"])
-        if chave in self.icones:
-            return f'<img class="icone" src="icones/{escape(chave)}.png" alt="{nome}" title="{nome}" loading="lazy">'
-        return f'<span class="icone letra" role="img" aria-label="{nome}" title="{nome}">{nome[:1]}</span>'
+        """Bolinha nas cores do veículo (o logotipo não é usado). O nome sempre aparece ao lado."""
+        cores = self.veiculos[chave].get("cores") or ["#2B2B2B"]
+        if len(cores) == 1:
+            fundo = cores[0]
+        elif len(cores) == 2:
+            fundo = f"linear-gradient(135deg, {cores[0]} 0 58%, {cores[1]} 58% 100%)"
+        else:
+            fatia = 100 / len(cores)
+            fundo = "conic-gradient(" + ", ".join(
+                f"{cor} {i * fatia:.0f}% {(i + 1) * fatia:.0f}%" for i, cor in enumerate(cores)) + ")"
+        return f'<span class="icone" style="background:{escape(fundo)}" aria-hidden="true"></span>'
 
     def materia(self, m, estilo="media"):
         """estilo: manchete | media | texto"""
