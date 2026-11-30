@@ -1,5 +1,5 @@
 {
-  "site": {"nome": "Tobogã Alvinegro", "lema": "Tudo sobre o Corinthians", "janela_horas": 48, "logo": "", "contato": ""},
+  "site": {"nome": "Tobogã Alvinegro", "lema": "Tudo sobre o Corinthians", "janela_horas": 48, "logo": "", "contato": "https://script.google.com/macros/s/AKfycbz60TeEEhu6XBCeEiwA2duQF_2VxcFhvzasMv0M3qQiLL9biDsoMcHU6S4mgbUGTE1I/exec"},
 
   "_regra": "Só entram veículos que NÃO cobram assinatura para ler notícias. Na dúvida, fica de fora.",
   "_comentario": "reputacao (0-100) é um critério editorial: decide qual veículo vira a notícia principal. Veículos fora das duas listas são descartados e aparecem em data/relatorio.md.",
