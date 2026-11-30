@@ -1066,5 +1066,37 @@ class Notas(unittest.TestCase):
         return site.Pagina(CONFIG, [materia], AGORA).html()
 
 
+class Contato(unittest.TestCase):
+    destino = "https://script.google.com/macros/s/ENSAIO/exec"
+
+    def montar(self, destino):
+        grupos, _ = dedup.agrupar([n("ge", "Corinthians anuncia reforço para a temporada")], VEICULOS)
+        materias = edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
+        config = {**CONFIG, "site": {**CONFIG["site"], "contato": destino}}
+        return site.Pagina(config, materias, AGORA)
+
+    def test_sem_o_servico_de_envio_o_menu_nao_oferece_formulario_que_nao_funciona(self):
+        for destino in ("", "https://outro.exemplo/form"):
+            montagem = self.montar(destino)
+            self.assertNotIn("Contate-nos", montagem.html())
+            self.assertEqual(montagem.contato_html(), "")
+
+    def test_menu_e_formulario_com_os_tres_campos_e_limite(self):
+        montagem = self.montar(self.destino)
+        self.assertIn('<a href="contato.html">Contate-nos</a></nav>', montagem.html())
+        pagina = montagem.contato_html()
+        for trecho in ('id="nome"', 'type="email"', 'maxlength="1000"', f'action="{self.destino}"',
+                       'src="contato.js"', 'href="index.html"'):
+            self.assertIn(trecho, pagina)
+        for trecho in ("placar.js", "leitor.js", 'id="ao-vivo"', "<template"):
+            self.assertNotIn(trecho, pagina)
+
+    def test_script_monta_o_corpo_pedido_e_nao_guarda_endereco_de_ninguem(self):
+        codigo = (Path(__file__).parents[1] / "contato" / "enviar-email.gs").read_text(encoding="utf-8")
+        self.assertIn("body: 'Mensagem de: ' + nome + ' - ' + email + '\\n' + mensagem", codigo)
+        self.assertIn("mensagem.length > 1000", codigo)
+        self.assertNotRegex(codigo, r"[\w.]+@(gmail|hotmail|outlook)\.")
+
+
 if __name__ == "__main__":
     unittest.main()

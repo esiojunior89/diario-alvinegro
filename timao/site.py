@@ -251,6 +251,51 @@ class Pagina:
             capa = "<main><p style='text-align:center;padding:60px 0'>Nenhuma notícia na janela atual.</p></main>"
         return capa + "\n" + "".join(secoes), "".join(menu)
 
+    def endereco_de_contato(self):
+        """Endereço do script que envia o e-mail. Sem ele, o menu e a página de contato não aparecem."""
+        destino = self.config["site"].get("contato", "")
+        return destino if destino.startswith("https://script.google.com/macros/s/") else ""
+
+    def contato_html(self):
+        """Página "Contate-nos", montada a partir do mesmo cabeçalho e rodapé da capa."""
+        if not self.endereco_de_contato():
+            return ""
+        capa = self.html()
+        cabeca = capa[:capa.index("<body>")]
+        cabeca = (cabeca.replace('<script src="leitor.js" defer></script>\n', "")
+                  .replace('<script src="placar.js" defer></script>', '<script src="contato.js" defer></script>')
+                  .replace('<noscript><meta http-equiv="refresh" content="600"></noscript>\n', "")
+                  .replace("<title>", "<title>Contate-nos | "))
+        topo = capa[capa.index("<body>"):capa.index('<div id="edicao">')]
+        inicio, fim = topo.index('<aside id="ao-vivo"'), topo.index("</div>\n<nav")
+        topo = topo[:inicio] + topo[fim:]                       # sem placar nesta página
+        topo = topo.replace('<a href="#', '<a href="index.html#').replace(
+            '<h1>', '<h1><a href="index.html">').replace("</h1>", "</a></h1>").replace(
+            '<a href="contato.html">', '<a href="contato.html" aria-current="page">')
+        rodape = capa[capa.index("<footer>"):capa.index("</footer>") + len("</footer>")]
+        formulario = f"""<main class="contato">
+<h2>Contate-nos</h2>
+<p class="contato-intro">Escreva para o {escape(self.config['site']['nome'])}. Todos os campos são obrigatórios.</p>
+<form id="form-contato" action="{escape(self.endereco_de_contato())}" method="post" novalidate>
+<label for="nome">Nome completo</label>
+<input id="nome" name="nome" type="text" autocomplete="name" maxlength="120" required aria-describedby="erro-nome">
+<p class="erro" id="erro-nome" aria-live="polite"></p>
+<label for="email">E-mail</label>
+<input id="email" name="email" type="email" autocomplete="email" maxlength="254" required aria-describedby="erro-email">
+<p class="erro" id="erro-email" aria-live="polite"></p>
+<label for="mensagem">Mensagem</label>
+<textarea id="mensagem" name="mensagem" rows="8" maxlength="1000" required aria-describedby="erro-mensagem contador"></textarea>
+<p class="contagem" id="contador">0/1000</p>
+<p class="erro" id="erro-mensagem" aria-live="polite"></p>
+<div class="isca" aria-hidden="true"><label>Não preencha<input name="site_pessoal" type="text" tabindex="-1" autocomplete="off"></label></div>
+<button type="submit">Enviar mensagem</button>
+<p id="aviso-envio" role="status"></p>
+</form>
+<p class="aviso">Seu nome, e-mail e mensagem são enviados por um serviço do Google e usados apenas para este contato.</p>
+</main>
+"""
+        return f"{cabeca}{topo}{formulario}{rodape}\n</div>\n</body>\n</html>\n"
+
     def html(self):
         site = self.config["site"]
         data = datetime.fromtimestamp(self.agora, BRASILIA)
@@ -285,7 +330,7 @@ class Pagina:
 <header>
 <div class="topo sans"><span class="data">{por_extenso}</span><span>Atualizado às {data:%Hh%M} (Brasília)</span></div>
 <div class="cabecalho"><h1>{logotipo(site)}</h1><p>{escape(site['lema'])}</p><aside id="ao-vivo" hidden></aside>{self.dados_do_proximo()}</div>
-<nav aria-label="Editorias">{menu}</nav>
+<nav aria-label="Editorias">{menu}{'<a href="contato.html">Contate-nos</a>' if self.endereco_de_contato() else ''}</nav>
 </header>
 <div id="edicao">
 {corpo}

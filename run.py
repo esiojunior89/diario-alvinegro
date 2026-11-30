@@ -158,18 +158,24 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
     print(f"  destaque -> {explicacao}")
 
     PUBLICO.mkdir(exist_ok=True)
-    for arquivo_fixo in ("estilo.css", "leitor.js", "placar.js", "icone-32.png", "icone-180.png", "icone-512.png"):
+    for arquivo_fixo in ("estilo.css", "leitor.js", "placar.js", "contato.js", "icone-32.png", "icone-180.png", "icone-512.png"):
         shutil.copyfile(RAIZ / "timao" / arquivo_fixo, PUBLICO / arquivo_fixo)
     if config["site"].get("logo"):
         shutil.copyfile(RAIZ / "timao" / config["site"]["logo"], PUBLICO / config["site"]["logo"])
-    pagina = Pagina(config, materias, agora, proximo=proximo, destaque=manchete, capa_ao_vivo=capa_ao_vivo,
-                    pode_mostrar=lambda frase: not bloqueio.titulo_do_rival(frase)).html()
+    montagem = Pagina(config, materias, agora, proximo=proximo, destaque=manchete, capa_ao_vivo=capa_ao_vivo,
+                      pode_mostrar=lambda frase: not bloqueio.titulo_do_rival(frase))
+    pagina = montagem.html()
     # trava final: confere cada texto que vai aparecer; se algo escapar, não publica
     exibidas = [x for m in materias for x in (m.principal, *m.adicionais)]
     if any(bloqueio.barra(x) for x in exibidas) or any(bloqueio.foto_proibida(m.imagem) for m in materias):
         print("Assunto bloqueado detectado na página; a edição anterior foi mantida.")
         return False
     arq.gravar_texto(PUBLICO / "index.html", pagina)
+    formulario = montagem.contato_html()
+    if formulario:
+        arq.gravar_texto(PUBLICO / "contato.html", formulario)
+    else:
+        (PUBLICO / "contato.html").unlink(missing_ok=True)
     arq.gravar_texto(DADOS / "relatorio.md",
                      relatorio.gerar(grupos, duvidas, saude, antigas, aviso_ia, veiculos, removidos))
 

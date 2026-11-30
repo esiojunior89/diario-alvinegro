@@ -204,6 +204,27 @@ html:has(dialog[open]) { overflow: hidden; }
 .continuar a { display: block; background: var(--titulo); border: 1px solid var(--titulo); padding: 12px 14px; font: 700 13px/1.3 var(--fonte-sans); color: var(--papel); }
 .continuar a:hover { background: var(--papel); color: var(--titulo); }
 
+/* contato */
+.cabecalho h1 a { display: block; }
+nav a[aria-current="page"] { text-decoration: underline; text-underline-offset: 4px; }
+.contato { max-width: 620px; margin: 28px auto 36px; }
+.contato h2 { font-family: var(--fonte-titulo); font-size: var(--t-interna); color: var(--titulo); }
+.contato-intro { margin: 6px 0 18px; color: var(--linha-fina); }
+.contato label { display: block; font: 600 13px/1.4 var(--fonte-sans); color: var(--titulo); margin-bottom: 4px; }
+.contato input, .contato textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--fio-cabecalho); border-radius: 2px; background: #fff; color: var(--texto); font: 400 16px/1.4 var(--fonte-texto); }
+.contato textarea { resize: vertical; }
+.contato input:focus, .contato textarea:focus { outline: 2px solid var(--azul); outline-offset: 1px; }
+.contato [aria-invalid="true"] { border-color: var(--urgente); }
+.contato .erro { min-height: 20px; margin: 2px 0 8px; font: 500 12.5px/1.4 var(--fonte-sans); color: var(--urgente); }
+.contato .contagem { text-align: right; margin-top: 3px; font: 400 12px/1.3 var(--fonte-sans); color: var(--secoes); }
+.contato .isca { position: absolute; left: -9999px; }
+.contato button { padding: 11px 22px; border: 1px solid var(--titulo); background: var(--titulo); color: #fff; font: 600 14px/1 var(--fonte-sans); cursor: pointer; }
+.contato button:hover { background: var(--papel); color: var(--titulo); }
+.contato button:disabled { opacity: .5; cursor: wait; }
+#aviso-envio { margin: 12px 0; font: 500 14px/1.4 var(--fonte-sans); }
+#aviso-envio[data-tipo="ok"] { color: #137333; }
+#aviso-envio[data-tipo="erro"] { color: var(--urgente); }
+
 @media (max-width: 980px) {
   .capa { grid-template-columns: 1fr 1fr; }
   .coluna.centro { grid-column: 1 / -1; order: -1; border-left: 0; padding: 0 0 12px; border-bottom: 1px solid var(--linha); margin-bottom: 16px; }
