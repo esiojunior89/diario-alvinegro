@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from timao import agenda, aspas, campo, coletor, datas, dedup, destaque, edicao, escalacao, facetas, gols, juiz_ia, notas, saude, sinopse, site
+from timao import agenda, aspas, campo, coletor, datas, dedup, destaque, edicao, escalacao, facetas, gols, juiz_ia, notas, posicoes, saude, sinopse, site
 from timao.bloqueio import Bloqueio
 from timao.modelo import Noticia
 
@@ -657,12 +657,12 @@ class Escalacao(unittest.TestCase):
         self.assertGreater(lugares["Breno Bidon"][1], lugares["Yuri Alberto"][1])
 
     def test_campinho_tem_as_marcacoes_do_campo(self):
-        html = campo.desenhar(self.time)
+        html = campo.desenhar(self.time)[0]
         for trecho in ('M30 565H710', 'r="91.5"', 'M168.4 40V205', 'M278.4 40V95', 'class="marcas"', "A14 14"):
             self.assertIn(trecho, html)
 
     def test_campinho_mantem_as_alternativas_como_na_fonte(self):
-        html = campo.desenhar(self.time)
+        html = campo.desenhar(self.time)[0]
         self.assertIn("<b>Yuri Alberto</b><small>(Memphis Depay)</small>", html)
         self.assertIn("<b>André Ramalho</b><small>(João Pedro Tchoca)</small>", html)
 
@@ -670,7 +670,7 @@ class Escalacao(unittest.TestCase):
         cinco = "Hugo; A, B, C e D; E e F; G, H e I; J"
         self.assertEqual(len(campo.posicoes(campo.montar(cinco))), 11)
         self.assertIsNone(campo.montar("Hugo; A, B e C; D e E"))
-        self.assertEqual(campo.desenhar("texto qualquer"), "")
+        self.assertEqual(campo.desenhar("texto qualquer"), ("", False))
 
     def test_modal_mostra_todos_os_jogadores(self):
         grupos, _ = dedup.agrupar([n("ge", "Escalação do Corinthians: Seedorf faz mistério")], VEICULOS)
@@ -1096,6 +1096,54 @@ class Contato(unittest.TestCase):
         self.assertIn("body: 'Mensagem de: ' + nome + ' - ' + email + '\\n' + mensagem", codigo)
         self.assertIn("mensagem.length > 1000", codigo)
         self.assertNotRegex(codigo, r"[\w.]+@(gmail|hotmail|outlook)\.")
+
+
+class PosicoesPeloHistorico(unittest.TestCase):
+    # o mesmo caso da captura: a reportagem lista os homens de frente em outra ordem
+    time = ("Hugo Souza; Matheuzinho, André Ramalho, Gustavo Henrique e Fabrizio Angileri (Hugo); "
+            "Carrillo (Raniele), Breno Bidon e Rodrigo Garro; Matheus Bidu (Dieguinho), Kaio César e Yuri Alberto")
+    titulares = {"Hugo Souza": "G", "Mateuzinho": "RB", "André Ramalho": "CD-R", "Gustavo Henrique": "CD-L",
+                 "Fabrizio Angileri": "LB", "Breno Bidon": "LM", "André": "RM", "Kaio": "AM-R", "Rodrigo Garro": "AM",
+                 "Matheus Bidu": "AM-L", "Yuri Alberto": "F"}
+
+    def historico(self):
+        antigo = {**self.titulares, "André Carrillo": "RM", "Matheus Bidu": "LB"}
+        del antigo["André"]
+        return posicoes.historico({"2": {"data": "2026-11-29", "titulares": self.titulares},
+                                   "1": {"data": "2026-11-19", "titulares": antigo}})
+
+    def lugares(self, time=None):
+        return {nome: (x, y) for nome, _, x, y in
+                campo.posicoes_habituais(campo.montar(time or self.time), self.historico())}
+
+    def test_caso_real_cada_um_no_seu_lado(self):
+        l = self.lugares()
+        self.assertEqual(l["Yuri Alberto"], (50, 11.0), "centroavante")
+        self.assertLess(l["Matheus Bidu"][0], l["Rodrigo Garro"][0])
+        self.assertEqual(l["Rodrigo Garro"][0], 50, "meia por dentro")
+        self.assertGreater(l["Kaio César"][0], 50, "aberto pela direita")
+        self.assertGreater(l["Carrillo"][1], l["Rodrigo Garro"][1], "volante fica atrás do meia")
+        self.assertLess(l["Breno Bidon"][0], l["Carrillo"][0])
+        self.assertLess(l["Fabrizio Angileri"][0], l["Gustavo Henrique"][0])
+        self.assertGreater(l["Matheuzinho"][0], l["André Ramalho"][0])
+
+    def test_quem_aparece_na_defesa_da_reportagem_joga_de_lateral(self):
+        com_bidu_atras = self.time.replace("e Fabrizio Angileri (Hugo)", "e Matheus Bidu").replace(
+            "Matheus Bidu (Dieguinho)", "Dieguinho")
+        l = self.lugares(com_bidu_atras)
+        self.assertEqual(l["Matheus Bidu"][0], min(x for x, _ in l.values()))
+        self.assertGreater(l["Matheus Bidu"][1], 60)
+
+    def test_sem_historico_suficiente_volta_a_ordem_do_texto(self):
+        outro = "A; B, C, D e E; F, G e H; I, J e K"
+        self.assertIsNone(campo.posicoes_habituais(campo.montar(outro), self.historico()))
+        self.assertFalse(campo.desenhar(outro, self.historico())[1])
+        self.assertTrue(campo.desenhar(self.time, self.historico())[1])
+
+    def test_nome_duvidoso_nao_e_adivinhado(self):
+        self.assertEqual(posicoes.reconhecer("André", ["André", "André Ramalho"]), "André")
+        self.assertIsNone(posicoes.reconhecer("André", ["André Carrillo", "André Ramalho"]))
+        self.assertEqual(posicoes.reconhecer("Carrillo", ["André Carrillo", "André"]), "André Carrillo")
 
 
 if __name__ == "__main__":

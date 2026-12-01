@@ -1,10 +1,13 @@
 """Desenha a escalação num campinho, a partir do texto publicado pelo veículo (sem IA).
 
-No formato usado pela imprensa, ';' separa os setores (goleiro, defesa, meio, ataque) e, dentro
-de cada setor, os jogadores vêm da DIREITA para a ESQUERDA. As posições são, portanto, aproximadas.
+No formato usado pela imprensa, ';' separa os setores (goleiro, defesa, meio, ataque). O lugar de
+cada jogador vem das escalações recentes do time; sem esse histórico, vale a ordem do texto
+(primeiro citado à direita), que é só uma aproximação.
 """
 import re
 from html import escape
+
+from . import posicoes as historico_de_posicoes
 
 Y_DO_GOLEIRO, Y_DO_ATAQUE = 90.0, 11.0      # % a partir do topo; o time ataca para cima
 X_POR_QUANTIDADE = {1: (50,), 2: (33, 67), 3: (18, 50, 82), 4: (12.5, 37.5, 62.5, 87.5),
@@ -59,6 +62,42 @@ def posicoes(setores):
     return saida
 
 
+Y_DA_LINHA = (90.0, 70.0, 50.0, 31.0, 11.0)     # goleiro, defesa, volantes, meias, ataque
+MINIMO_RECONHECIDOS = 9
+
+
+def posicoes_habituais(setores, historico):
+    """Como `posicoes`, mas cada um onde costuma jogar. None se o histórico não bastar."""
+    elenco, usados, reconhecidos = [], set(), 0
+    for setor, jogadores in enumerate(setores):
+        for ordem, (nome, alternativa) in enumerate(jogadores):
+            achado = historico_de_posicoes.reconhecer(nome, [c for c in historico if c not in usados])
+            if achado:
+                usados.add(achado)
+                reconhecidos += 1
+                linha, lado = historico_de_posicoes.funcao(historico[achado], setor)
+            else:                               # novato: fica na linha que a reportagem indica
+                linha = (0 if setor == 0 else 1 if setor == 1 else 4 if setor == len(setores) - 1 else 2)
+                lado = 0
+            elenco.append((linha, lado, -ordem, nome, alternativa))
+    if reconhecidos < MINIMO_RECONHECIDOS:
+        return None
+    linhas = {}
+    for jogador in elenco:
+        linhas.setdefault(jogador[0], []).append(jogador)
+    if len(linhas.get(0, [])) != 1 or not 3 <= len(linhas.get(1, [])) <= 5 or any(len(x) > 5 for x in linhas.values()):
+        return None                             # formação sem sentido: melhor não inventar
+    saida = []
+    for linha in sorted(linhas):
+        grupo = sorted(linhas[linha], key=lambda j: (j[1], j[2]))      # da esquerda para a direita
+        for indice, (x, (_, lado, _, nome, alternativa)) in enumerate(zip(X_POR_QUANTIDADE[len(grupo)], grupo)):
+            y = Y_DA_LINHA[linha]
+            if len(grupo) >= 3 and indice in (0, len(grupo) - 1):
+                y += 3 if linha == 4 else -3
+            saida.append((nome, alternativa, x, round(y, 1)))
+    return saida
+
+
 # marcações em escala: campo oficial de 68 x 105 m (10 unidades = 1 m), com margem para os gols
 GRAMADO = (
     '<svg class="gramado" viewBox="0 0 740 1130" aria-hidden="true">'
@@ -74,13 +113,15 @@ GRAMADO = (
     '<circle cx="370" cy="980" r="5"/></g></svg>')                          # centro e marcas do pênalti
 
 
-def desenhar(time):
-    """HTML do campinho, ou '' quando o texto não permite posicionar os 11."""
+def desenhar(time, historico=None):
+    """(HTML do campinho ou '' se não der para posicionar os 11, True se usou o histórico)."""
     setores = montar(time)
     if not setores:
-        return ""
+        return "", False
+    habituais = posicoes_habituais(setores, historico or {}) if historico else None
     jogadores = "".join(
         f'<li style="left:{x}%;top:{y}%"><i></i><b>{escape(nome)}</b>'
         + (f"<small>{escape(alternativa)}</small>" if alternativa else "") + "</li>"
-        for nome, alternativa, x, y in posicoes(setores))
-    return (f'<div class="campinho">{GRAMADO}<ul aria-label="{escape("Escalação: " + time)}">{jogadores}</ul></div>')
+        for nome, alternativa, x, y in habituais or posicoes(setores))
+    return (f'<div class="campinho">{GRAMADO}<ul aria-label="{escape("Escalação: " + time)}">{jogadores}</ul></div>',
+            bool(habituais))

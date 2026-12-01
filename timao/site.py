@@ -47,7 +47,8 @@ def logotipo(site):
 
 class Pagina:
     def __init__(self, config, materias, agora, pode_mostrar=lambda texto: True, proximo=None,
-                 destaque=None, capa_ao_vivo=None):
+                 destaque=None, capa_ao_vivo=None, historico=None):
+        self.historico = historico          # onde cada jogador atuou nos jogos recentes
         self.destaque = destaque           # manchete obrigatória (jogo ao vivo ou pós-jogo)
         self.capa_ao_vivo = capa_ao_vivo   # (matéria, id do jogo): capa que o placar.js liga na hora do jogo
         self.proximo = proximo
@@ -126,10 +127,11 @@ class Pagina:
         blocos = self.placar(m) + self.notas(m)
         if m.escalacao:
             rotulo, time, veiculo = m.escalacao
-            campo = desenhar_campo(time.rstrip("."))
+            campo, pelo_historico = desenhar_campo(time.rstrip("."), self.historico)
             # sem formato seguro para posicionar, fica a lista em texto
             corpo = campo or "".join(f"<p class=setor>{escape(s.strip())}</p>" for s in time.rstrip(".").split(";"))
-            posicoes = " Posições aproximadas, pela ordem do texto." if campo else ""
+            posicoes = (" Posição de cada jogador conforme as escalações recentes do time na ESPN." if pelo_historico
+                        else " Posições aproximadas, pela ordem do texto." if campo else "")
             blocos += (f'<section class="escalacao"><p class="fontes-rotulo">{escape(rotulo)}</p>{corpo}'
                        f'<p class="aviso">Escalação publicada por {escape(self.veiculos[veiculo]["nome"])}.{posicoes}</p></section>')
         # a escalação já copiada da matéria vale mais que uma lista de escalados feita pela IA,

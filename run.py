@@ -14,7 +14,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from timao import agenda, armazenamento as arq
-from timao import coletor, datas, dedup, destaque, edicao, escalacao, facetas, juiz_ia, midia, notas, relatorio, saude as saude_mod, sinopse
+from timao import coletor, datas, dedup, destaque, edicao, escalacao, facetas, juiz_ia, midia, notas, posicoes, relatorio, saude as saude_mod, sinopse
 from timao.bloqueio import Bloqueio
 from timao.site import Pagina
 
@@ -155,6 +155,12 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
         jogos = novos or destaque.envelhecer(jogos, agora)
         arq.gravar_json(DADOS / "jogos.json", jogos)
     manchete, capa_ao_vivo, explicacao = destaque.definir(materias, jogos, agora)
+    # onde cada um joga, pelos titulares dos últimos jogos (para o campinho das escalações)
+    atuacoes = arq.ler_json(DADOS / "posicoes.json", {})
+    if not offline:
+        atuacoes = posicoes.atualizar(atuacoes, jogos)
+        arq.gravar_json(DADOS / "posicoes.json", atuacoes)
+        print(f"  posições: {len(atuacoes)} jogos recentes lidos")
     print(f"  destaque -> {explicacao}")
 
     PUBLICO.mkdir(exist_ok=True)
@@ -163,6 +169,7 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
     if config["site"].get("logo"):
         shutil.copyfile(RAIZ / "timao" / config["site"]["logo"], PUBLICO / config["site"]["logo"])
     montagem = Pagina(config, materias, agora, proximo=proximo, destaque=manchete, capa_ao_vivo=capa_ao_vivo,
+                      historico=posicoes.historico(atuacoes),
                       pode_mostrar=lambda frase: not bloqueio.titulo_do_rival(frase))
     pagina = montagem.html()
     # trava final: confere cada texto que vai aparecer; se algo escapar, não publica
