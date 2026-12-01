@@ -68,7 +68,7 @@ MINIMO_RECONHECIDOS = 9
 
 def posicoes_habituais(setores, historico):
     """Como `posicoes`, mas cada um onde costuma jogar. None se o histórico não bastar."""
-    elenco, usados, reconhecidos = [], set(), 0
+    elenco, usados, reconhecidos, tambem_meia = [], set(), 0, {}
     for setor, jogadores in enumerate(setores):
         for ordem, (nome, alternativa) in enumerate(jogadores):
             achado = historico_de_posicoes.reconhecer(nome, [c for c in historico if c not in usados])
@@ -76,6 +76,10 @@ def posicoes_habituais(setores, historico):
                 usados.add(achado)
                 reconhecidos += 1
                 linha, lado = historico_de_posicoes.funcao(historico[achado], setor)
+                como_meia = [r for r in historico[achado] if r[1] == historico_de_posicoes.MEIA]
+                if como_meia:                   # (quanto já jogou de meia, de que lado)
+                    peso = sum(r[0] for r in como_meia)
+                    tambem_meia[nome] = (peso, sum(r[0] * r[2] for r in como_meia) / peso)
             else:                               # novato: fica na linha que a reportagem indica
                 linha = (0 if setor == 0 else 1 if setor == 1 else 4 if setor == len(setores) - 1 else 2)
                 lado = 0
@@ -85,12 +89,22 @@ def posicoes_habituais(setores, historico):
     linhas = {}
     for jogador in elenco:
         linhas.setdefault(jogador[0], []).append(jogador)
+    # dois atacantes e um buraco entre os meias: recua quem também joga de meia
+    meia, ataque = historico_de_posicoes.MEIA, historico_de_posicoes.ATAQUE
+    candidatos = [j for j in linhas.get(ataque, []) if j[3] in tambem_meia]
+    if len(linhas.get(ataque, [])) == 2 and len(linhas.get(meia, [])) == 2 and candidatos:
+        recuado = max(candidatos, key=lambda j: tambem_meia[j[3]][0])
+        linhas[ataque].remove(recuado)
+        linhas[meia].append((meia, tambem_meia[recuado[3]][1], *recuado[2:]))
     if len(linhas.get(0, [])) != 1 or not 3 <= len(linhas.get(1, [])) <= 5 or any(len(x) > 5 for x in linhas.values()):
         return None                             # formação sem sentido: melhor não inventar
     saida = []
     for linha in sorted(linhas):
         grupo = sorted(linhas[linha], key=lambda j: (j[1], j[2]))      # da esquerda para a direita
-        for indice, (x, (_, lado, _, nome, alternativa)) in enumerate(zip(X_POR_QUANTIDADE[len(grupo)], grupo)):
+        colunas = X_POR_QUANTIDADE[len(grupo)]
+        if len(grupo) == 2 and grupo[0][1] <= -1.5 and grupo[1][1] >= 1.5:
+            colunas = (18, 82)                  # dois jogadores de lado ficam abertos
+        for indice, (x, (_, lado, _, nome, alternativa)) in enumerate(zip(colunas, grupo)):
             y = Y_DA_LINHA[linha]
             if len(grupo) >= 3 and indice in (0, len(grupo) - 1):
                 y += 3 if linha == 4 else -3

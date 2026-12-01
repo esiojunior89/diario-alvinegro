@@ -1127,6 +1127,19 @@ class PosicoesPeloHistorico(unittest.TestCase):
         self.assertLess(l["Fabrizio Angileri"][0], l["Gustavo Henrique"][0])
         self.assertGreater(l["Matheuzinho"][0], l["André Ramalho"][0])
 
+    def test_caso_real_com_dois_de_frente_um_recua_para_meia(self):
+        historico = self.historico()
+        historico["Memphis Depay"] = [(1.0, posicoes.MEIA, 0), (0.8, posicoes.ATAQUE, 0), (0.64, posicoes.ATAQUE, 0)]
+        time = self.time.replace("e Rodrigo Garro", "e André").replace("Carrillo (Raniele), Breno Bidon e André",
+                                                                       "Carrillo e Breno Bidon").replace(
+            "Kaio César e Yuri Alberto", "Kaio César, Memphis Depay e Yuri Alberto").replace("Matheus Bidu (Dieguinho), ", "Matheus Bidu, ")
+        time = ("Hugo Souza; Matheuzinho, André Ramalho, Gustavo Henrique e Angileri; Carrillo e Breno Bidon; "
+                "Matheus Bidu, Kaio César, Memphis Depay e Yuri Alberto")
+        l = {nome: (x, y) for nome, _, x, y in campo.posicoes_habituais(campo.montar(time), historico)}
+        self.assertEqual(l["Yuri Alberto"], (50, 11.0))
+        self.assertEqual(l["Memphis Depay"], (50, 31.0))
+        self.assertEqual((l["Matheus Bidu"][0], l["Kaio César"][0]), (18, 82))
+
     def test_quem_aparece_na_defesa_da_reportagem_joga_de_lateral(self):
         com_bidu_atras = self.time.replace("e Fabrizio Angileri (Hugo)", "e Matheus Bidu").replace(
             "Matheus Bidu (Dieguinho)", "Dieguinho")
