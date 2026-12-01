@@ -56,19 +56,20 @@ def achar_escalacao(texto, time="corinthians"):
 
 def completar(materias, cache, ler, foco):
     """Preenche `m.escalacao` = (rótulo, lista, veículo). Tenta a matéria principal e, se ela
-    não trouxer o time, as outras fontes (sempre com o crédito de quem publicou)."""
+    não trouxer o time, as outras fontes (sempre com o crédito de quem publicou).
+
+    Os veículos atualizam a matéria quando há corte ou mudança: a página é relida em toda
+    atualização. O que está guardado só vale quando a página não abre."""
     alvos = [m for m in materias
              if any(pede_escalacao(n.titulo) for n in (m.principal, *m.adicionais))]
 
     def procurar(m):
         time = foco(m.principal.titulo)
         for n in (m.principal, *m.adicionais[:3]):
-            if n.url not in cache:
-                texto = ler(n.url)
-                if not texto:
-                    continue            # página fora do ar: tenta na próxima atualização
+            texto = ler(n.url)
+            if texto:
                 cache[n.url] = achar_escalacao(texto, time)
-            if cache[n.url]:
+            if cache.get(n.url):
                 return (*cache[n.url], n.veiculo)
         return ()
 

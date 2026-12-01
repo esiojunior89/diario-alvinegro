@@ -536,6 +536,13 @@ def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_
             estado = {}                     # feito com regras antigas: refaz
         if "resumo" not in estado and estado.get("rodada") != RODADA_DE_TENTATIVAS:
             estado = {}
+        # o time mudou na reportagem (corte, troca): o resumo pode citar quem saiu
+        time = m.escalacao[1] if m.escalacao else ""
+        guardado_antes = cache.get(n.url, {})
+        mudou_o_time = bool(time and "resumo" in guardado_antes and guardado_antes.get("escalacao_lida") != time
+                            and guardado_antes.get("revisao", 0) == revisao and not m.ao_vivo)
+        if mudou_o_time:
+            anterior = guardado_antes
         if anterior:
             estado = {}
         viva = gols.materia_viva(n.titulo)
@@ -570,7 +577,7 @@ def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_
                 continue                    # nada mudou na reportagem: nenhuma chamada
             if guardado.get("texto_lido") != marca:
                 estado = {}                 # texto novo zera as tentativas
-        elif (anterior and anterior.get("v") == VERSAO and not aspas.tem_citacao(texto)
+        elif (anterior and not mudou_o_time and anterior.get("v") == VERSAO and not aspas.tem_citacao(texto)
                 and not gols.pede_placar(n.titulo)):
             anterior["aspas_v"] = VERSAO_DAS_ASPAS  # não há falas: não gasta uma chamada
             continue
@@ -601,7 +608,8 @@ def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_
                             "revisao": revisao, "aspas": [list(f) for f in falas],
                             "aspas_v": VERSAO_DAS_ASPAS, "gols_v": VERSAO_DOS_GOLS, "texto_lido": marca,
                             "jogo": jogo if gols.pede_placar(n.titulo) else {},
-                            "notas_v": VERSAO_DAS_NOTAS, "lido_em": datetime.now(timezone.utc).timestamp()}
+                            "notas_v": VERSAO_DAS_NOTAS, "escalacao_lida": time,
+                            "lido_em": datetime.now(timezone.utc).timestamp()}
         else:
             recusadas += 1
             if anterior:                    # a nova versão reprovou: fica a que já estava no ar
@@ -610,7 +618,7 @@ def gerar_com_ia(materias, cache, cliente=None, ler=texto_da_pagina, limite=MAX_
                 if falhas >= TENTATIVAS_POR_NOTICIA:    # desiste: não paga de novo em toda atualização
                     if anterior.get("gols_v") != VERSAO_DOS_GOLS or anterior.get("texto_lido") != marca:
                         cache[n.url]["jogo"] = {}
-                    cache[n.url].update(v=VERSAO, aspas_v=VERSAO_DAS_ASPAS, gols_v=VERSAO_DOS_GOLS,
+                    cache[n.url].update(v=VERSAO, escalacao_lida=time, aspas_v=VERSAO_DAS_ASPAS, gols_v=VERSAO_DOS_GOLS,
                                         texto_lido=marca, falhas_aspas=0)
     if not recusadas:
         return ""

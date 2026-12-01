@@ -681,6 +681,42 @@ class Escalacao(unittest.TestCase):
                      "Breno Bidon", "Raniele", "Rodrigo Garro", "Kaio César", "Memphis Depay", "Matheus Bidu"):
             self.assertIn(nome, pagina)
 
+    def test_caso_real_materia_atualizada_com_corte_troca_a_escalacao(self):
+        materias, cache = self.materias_de_escalacao(), {}
+        escalacao.completar(materias, cache, lambda url: self.materia, facetas.foco)
+        self.assertIn("Rodrigo Garro", materias[0].escalacao[1])
+        nova = self.materia.replace("Rodrigo Garro", "Vitinho")
+        escalacao.completar(materias, cache, lambda url: nova, facetas.foco)
+        self.assertIn("Vitinho", materias[0].escalacao[1])
+        self.assertNotIn("Rodrigo Garro", materias[0].escalacao[1])
+        escalacao.completar(materias, cache, lambda url: "", facetas.foco)
+        self.assertIn("Vitinho", materias[0].escalacao[1], "página fora do ar mantém a última lida")
+
+    def materias_de_escalacao(self):
+        grupos, _ = dedup.agrupar([n("ge", "Escalação do Corinthians: veja o time para enfrentar o Grêmio")], VEICULOS)
+        return edicao.montar_edicao(grupos, VEICULOS, AGORA, 48)
+
+    def test_resumo_so_e_refeito_quando_o_time_muda(self):
+        materias, cache, chamadas = self.materias_de_escalacao(), {}, []
+        corpo = {"introducao": "O Corinthians prepara o time.", "principal": "O treinador deve manter a base da equipe.",
+                 "encerramento": ""}
+
+        def create(**kwargs):
+            chamadas.append(kwargs)
+            return SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text=json.dumps(corpo))])
+
+        cliente = SimpleNamespace(messages=SimpleNamespace(create=create))
+        rodar = lambda: sinopse.gerar_com_ia(materias, cache, cliente, ler=lambda u: self.materia, dia="hoje")
+        materias[0].escalacao = ("Provável escalação", "time A", "ge")
+        rodar()
+        rodar()
+        self.assertEqual(len(chamadas), 1, "mesmo time: não paga de novo")
+        materias[0].escalacao = ("Provável escalação", "time B", "ge")
+        rodar()
+        rodar()
+        self.assertEqual(len(chamadas), 2)
+        self.assertTrue(sinopse.resumo_salvo(cache, materias[0].principal.url))
+
     def test_lista_da_ia_so_vale_se_todos_os_itens_estiverem_na_materia(self):
         base = {"lista_titulo": "Desfalques", "lista": ["Gabriel Paulista", "Zakaria Labyad", "Kayke"]}
         self.assertEqual(sinopse.validar_lista(base, self.materia)[1], tuple(base["lista"]))
