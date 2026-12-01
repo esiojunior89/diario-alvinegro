@@ -72,10 +72,14 @@ def posicoes_habituais(setores, historico):
     for setor, jogadores in enumerate(setores):
         for ordem, (nome, alternativa) in enumerate(jogadores):
             achado = historico_de_posicoes.reconhecer(nome, [c for c in historico if c not in usados])
+            por_dentro = experiencia = 0        # quanto já jogou pelo centro e no total
             if achado:
                 usados.add(achado)
                 reconhecidos += 1
                 linha, lado = historico_de_posicoes.funcao(historico[achado], setor)
+                na_funcao = [r for r in historico[achado] if r[1] == linha]
+                experiencia = sum(r[0] for r in na_funcao)
+                por_dentro = sum(r[0] for r in na_funcao if r[2] == 0)
                 como_meia = [r for r in historico[achado] if r[1] == historico_de_posicoes.MEIA]
                 if como_meia:                   # (quanto já jogou de meia, de que lado)
                     peso = sum(r[0] for r in como_meia)
@@ -83,7 +87,7 @@ def posicoes_habituais(setores, historico):
             else:                               # novato: fica na linha que a reportagem indica
                 linha = (0 if setor == 0 else 1 if setor == 1 else 4 if setor == len(setores) - 1 else 2)
                 lado = 0
-            elenco.append((linha, lado, -ordem, nome, alternativa))
+            elenco.append((linha, lado, -ordem, nome, alternativa, por_dentro, experiencia))
     if reconhecidos < MINIMO_RECONHECIDOS:
         return None
     linhas = {}
@@ -100,11 +104,16 @@ def posicoes_habituais(setores, historico):
         return None                             # formação sem sentido: melhor não inventar
     saida = []
     for linha in sorted(linhas):
-        grupo = sorted(linhas[linha], key=lambda j: (j[1], j[2]))      # da esquerda para a direita
+        # da esquerda para a direita; no mesmo lado, fica mais aberto quem tem mais jogos ali
+        grupo = sorted(linhas[linha], key=lambda j: (j[1], j[6] if j[1] > 0 else -j[6], j[2]))
+        do_meio = max(grupo, key=lambda j: j[5])
+        if len(grupo) == 3 and do_meio[5] > 0:  # pelo centro fica quem mais joga por dentro
+            lados = [j for j in grupo if j is not do_meio]
+            grupo = [lados[0], do_meio, lados[1]]
         colunas = X_POR_QUANTIDADE[len(grupo)]
         if len(grupo) == 2 and grupo[0][1] <= -1.5 and grupo[1][1] >= 1.5:
             colunas = (18, 82)                  # dois jogadores de lado ficam abertos
-        for indice, (x, (_, lado, _, nome, alternativa)) in enumerate(zip(colunas, grupo)):
+        for indice, (x, (_, _, _, nome, alternativa, _, _)) in enumerate(zip(colunas, grupo)):
             y = Y_DA_LINHA[linha]
             if len(grupo) >= 3 and indice in (0, len(grupo) - 1):
                 y += 3 if linha == 4 else -3

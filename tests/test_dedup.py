@@ -1140,6 +1140,14 @@ class PosicoesPeloHistorico(unittest.TestCase):
         self.assertEqual(l["Memphis Depay"], (50, 31.0))
         self.assertEqual((l["Matheus Bidu"][0], l["Kaio César"][0]), (18, 82))
 
+    def test_caso_real_o_meia_central_fica_no_meio_e_o_ponta_mais_antigo_mantem_o_lado(self):
+        historico = self.historico()
+        historico["Dieguinho"] = [(0.5, posicoes.MEIA, 2)]
+        time = ("Hugo Souza; Matheuzinho, André Ramalho, Gustavo Henrique e Matheus Bidu; Carrillo e Breno Bidon; "
+                "Kaio César, Rodrigo Garro, Dieguinho e Yuri Alberto")
+        l = {nome: x for nome, _, x, y in campo.posicoes_habituais(campo.montar(time), historico)}
+        self.assertEqual((l["Dieguinho"], l["Rodrigo Garro"], l["Kaio César"]), (18, 50, 82))
+
     def test_quem_aparece_na_defesa_da_reportagem_joga_de_lateral(self):
         com_bidu_atras = self.time.replace("e Fabrizio Angileri (Hugo)", "e Matheus Bidu").replace(
             "Matheus Bidu (Dieguinho)", "Dieguinho")
