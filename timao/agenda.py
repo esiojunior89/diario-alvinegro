@@ -99,9 +99,8 @@ def atualizar(guardado, noticias, agora, ler_pagina, ler=_ler_json, ler_cbf=None
     achada = transmissao(jogo, noticias, ler_pagina)
     oficial, cbf_id = transmissao_da_cbf(jogo, guardado, ler_cbf or texto_da_pagina_de_transmissao_cbf, ler)
     if oficial:                         # a CBF manda; as matérias só trazem a ressalva regional
-        regionais = {c.split(" (")[0] for c in achada.get("canais", []) if " (" in c}
-        achada = {"canais": [f"{c} (algumas regiões)" if c in regionais else c for c in oficial["canais"]],
-                  "veiculos": ["CBF"]}
+        regionais = {c.split(" (")[0]: c for c in achada.get("canais", []) if " (" in c}
+        achada = {"canais": [regionais.get(c, c) for c in oficial["canais"]], "veiculos": ["CBF"]}
         jogo["cbf_id"] = cbf_id
     elif not achada and (guardado or {}).get("id") == jogo["id"]:
         achada = guardado.get("transmissao", {})
@@ -201,11 +200,32 @@ def transmissao_da_cbf(jogo, guardado=None, ler=texto_da_pagina_de_transmissao_c
     return ({"canais": canais} if canais else {}), achado[0]
 
 
+ESTADOS = {"Acre": "AC", "Alagoas": "AL", "Amapá": "AP", "Amazonas": "AM", "Bahia": "BA", "Ceará": "CE",
+           "Distrito Federal": "DF", "Espírito Santo": "ES", "Goiás": "GO", "Maranhão": "MA",
+           "Mato Grosso do Sul": "MS", "Mato Grosso": "MT", "Minas Gerais": "MG", "Pará": "PA", "Paraíba": "PB",
+           "Paraná": "PR", "Pernambuco": "PE", "Piauí": "PI", "Rio de Janeiro": "RJ", "Rio Grande do Norte": "RN",
+           "Rio Grande do Sul": "RS", "Rondônia": "RO", "Roraima": "RR", "Santa Catarina": "SC", "São Paulo": "SP",
+           "Sergipe": "SE", "Tocantins": "TO"}
+NOME_DE_ESTADO = re.compile(r"\b(" + "|".join(sorted(map(re.escape, ESTADOS), key=len, reverse=True)) + r")\b")
+
+
+def estados_da_frase(frase):
+    """Siglas dos estados citados na frase, na ordem em que aparecem. Cidades e exceções entre
+    parênteses ('exceto Santos, Sorocaba') ficam de fora."""
+    sem_excecoes = re.sub(r"\([^()]*\)", " ", frase)
+    sem_excecoes = re.sub(r"(?i)\bexceto\b[^,.;]*", " ", sem_excecoes)
+    siglas = []
+    for nome in NOME_DE_ESTADO.findall(sem_excecoes):
+        if ESTADOS[nome] not in siglas:
+            siglas.append(ESTADOS[nome])
+    return siglas
+
+
 def canais_do_texto(texto, adversario=""):
     """Canais citados em frases que falam de transmissão (ou na linha logo abaixo de um rótulo)."""
     partes = [p for p in re.split(r"(?<=[.!?])\s+|\n", texto) if p.strip()]
     permitidos = clubes_citados(f"Corinthians x {adversario}") if adversario else frozenset()
-    achados, rotulo = {}, False
+    achados, estados, rotulo = {}, {}, False
     for parte in partes:
         limpa = normalizar(parte)
         fala = bool(FALA_DE_TRANSMISSAO.search(limpa)) or bool(
@@ -218,8 +238,11 @@ def canais_do_texto(texto, adversario=""):
                 if padrao.search(parte):
                     regional = nome == "TV Globo" and bool(REGIONAL.search(limpa))
                     achados[nome] = achados.get(nome, False) or regional
+                    if regional and not estados.get(nome):
+                        estados[nome] = estados_da_frase(parte)
         rotulo = fala and len(limpa) < 60       # "Onde assistir" sozinho: os canais vêm em seguida
-    return [f"{nome} (algumas regiões)" if regional else nome for nome, regional in achados.items()]
+    return [(f"{nome} ({', '.join(estados[nome])})" if estados.get(nome) else f"{nome} (algumas regiões)")
+            if regional else nome for nome, regional in achados.items()]
 
 
 def materias_de_transmissao(jogo, noticias):
@@ -237,7 +260,7 @@ def materias_de_transmissao(jogo, noticias):
 
 def transmissao(jogo, noticias, ler):
     """{"canais": [...], "veiculos": [...]}. Com mais de um veículo, só vale canal que dois confirmem."""
-    por_veiculo, rotulos = {}, {}
+    por_veiculo, rotulos, regionais = {}, {}, {}
     for n in materias_de_transmissao(jogo, noticias)[:12]:
         if n.veiculo in por_veiculo:
             continue
@@ -247,7 +270,9 @@ def transmissao(jogo, noticias, ler):
             for c in canais:
                 base = c.split(" (")[0]
                 bases.append(base)
-                rotulos[base] = c if " (" in c else rotulos.get(base, c)
+                rotulos.setdefault(base, base)
+                if " (" in c:
+                    regionais.setdefault(base, Counter())[c] += 1
             por_veiculo[n.veiculo] = bases
     if not por_veiculo:
         return {}
@@ -257,5 +282,8 @@ def transmissao(jogo, noticias, ler):
     escolhidos = sorted((c for c, v in votos.items() if v >= minimo), key=ordem.index)
     if not escolhidos:
         return {}
+    for base, contagem in regionais.items():      # a ressalva com estados vale mais que a genérica
+        com_estados = [(v, c) for c, v in contagem.items() if "algumas regiões" not in c]
+        rotulos[base] = max(com_estados)[1] if com_estados else next(iter(contagem))
     return {"canais": [rotulos[c] for c in escolhidos],
             "veiculos": [v for v, lista in por_veiculo.items() if set(lista) & set(escolhidos)]}

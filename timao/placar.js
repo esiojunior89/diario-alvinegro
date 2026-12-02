@@ -148,8 +148,7 @@
     const onde = criar("p", "av-tv");
     onde.append(criar("b", "", "Onde assistir: "), canais || "a confirmar");
     caixa.replaceChildren(criar("p", "av-rotulo", `Próximo jogo · ${jogo.campeonato}`), linha,
-      criar("p", "av-local", local), onde, criar("p", "av-fonte",
-        "Jogo: ESPN" + (canais ? ` · Transmissão: ${tv.veiculos.join(", ")}` : "")));
+      criar("p", "av-local", local), onde);
     caixa.setAttribute("aria-label", `Próximo jogo: ${jogo.mandante.nome} contra ${jogo.visitante.nome}`);
     caixa.hidden = false;
   };

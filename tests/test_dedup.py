@@ -988,6 +988,23 @@ class ProximoJogo(unittest.TestCase):
         texto = "Corinthians x Grêmio tem transmissão do Prime Video. Para o Remo, a transmissão é do Premiere."
         self.assertEqual(agenda.canais_do_texto(texto, "Remo"), ["Premiere"])
 
+    def test_estados_da_frase_real_da_trivela_sem_cidades_nem_excecoes(self):
+        frase = ("A partida terá transmissão ao vivo na Globo (TV Aberta) para São Paulo (exceto as cidades de Santos, "
+                 "Sorocaba, Itapetininga e São José do Rio Preto), Pará (exceto Santarém) e Paraná, além do Premiere "
+                 "(Streaming).")
+        self.assertEqual(agenda.estados_da_frase(frase), ["SP", "PA", "PR"])
+        self.assertEqual(agenda.canais_do_texto(frase, "Remo"), ["TV Globo (SP, PA, PR)", "Premiere"])
+        self.assertEqual(agenda.estados_da_frase("Vai passar para parte do país, mas não em Minas Gerais nem Bahia."),
+                         ["MG", "BA"])
+        self.assertEqual(agenda.estados_da_frase("A Globo exibe para grande parte do país."), [])
+
+    def test_regiao_com_estados_vale_mais_que_a_generica_e_a_cbf_herda_a_ressalva(self):
+        jogo = {"adversario": "Remo", "data": "2026-12-03T00:30Z"}
+        textos = {"a": "Poderão assistir pela TV Globo (em algumas regiões) e no Premiere.",
+                  "b": "A Globo transmite para São Paulo, Pará e Paraná, exceto em Santarém, e o Premiere também."}
+        achada = agenda.transmissao(jogo, [self.noticia(v) for v in textos], lambda url: textos[url[8]])
+        self.assertEqual(achada["canais"], ["TV Globo (SP, PA, PR)", "Premiere"])
+
     def test_cbf_canais_do_campo_oficial_do_jogo(self):
         casos = {"Jogo: 380 Globo, Premiere Remo X Confira lista de gols Corinthians": ["TV Globo", "Premiere"],
                  "Jogo: 370 Premiere, Record, YouTube / Cazé TV Chapecoense 3 X 0 Confira": ["Premiere", "Record", "CazéTV"],
