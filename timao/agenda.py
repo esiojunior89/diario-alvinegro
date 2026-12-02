@@ -258,13 +258,18 @@ def materias_de_transmissao(jogo, noticias):
     return sorted(saida, key=lambda n: -n.publicado)
 
 
+REGISTRO = []       # o que cada matéria deu na última leitura (aparece no registro da publicação)
+
+
 def transmissao(jogo, noticias, ler):
     """{"canais": [...], "veiculos": [...]}. Com mais de um veículo, só vale canal que dois confirmem."""
     por_veiculo, rotulos, regionais = {}, {}, {}
     for n in materias_de_transmissao(jogo, noticias)[:12]:
         if n.veiculo in por_veiculo:
             continue
-        canais = canais_do_texto(ler(n.url) or "", jogo["adversario"])
+        texto = ler(n.url) or ""
+        canais = canais_do_texto(texto, jogo["adversario"])
+        REGISTRO.append(f"{n.veiculo}: {len(texto)} caracteres, canais {canais or 'nenhum'}")
         if canais:
             bases = []
             for c in canais:

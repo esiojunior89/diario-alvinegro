@@ -137,6 +137,8 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
     if not offline:     # sem IA: agenda da ESPN e canais lidos das matérias de "onde assistir"
         proximo = agenda.atualizar(proximo, arquivo, agora, agenda.texto_da_pagina_de_transmissao)
         arq.gravar_json(DADOS / "proximo.json", proximo)
+        for linha in agenda.REGISTRO:
+            print(f"    transmissão, leitura de matéria -> {linha}")
     if not agenda.ainda_vale(proximo, agora):
         proximo = {}
     if proximo:
