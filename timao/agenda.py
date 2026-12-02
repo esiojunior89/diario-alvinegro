@@ -9,6 +9,8 @@ import re
 from collections import Counter
 from datetime import datetime
 
+import concurrent.futures as cf
+
 from .coletor import baixar
 from .facetas import clubes_citados
 from .texto import chave_titulo, normalizar
@@ -87,7 +89,7 @@ def ainda_vale(jogo, agora):
     return bool(jogo) and _horario(jogo["data"]) > agora
 
 
-def atualizar(guardado, noticias, agora, ler_pagina, ler=_ler_json):
+def atualizar(guardado, noticias, agora, ler_pagina, ler=_ler_json, ler_cbf=None):
     """Próximo jogo com a transmissão. Mantém o que já se sabia se a fonte falhar desta vez."""
     jogo, falhou = proximo_jogo(agora, ler)
     if falhou and ainda_vale(guardado, agora) and (not jogo or _horario(guardado["data"]) <= _horario(jogo["data"])):
@@ -95,8 +97,16 @@ def atualizar(guardado, noticias, agora, ler_pagina, ler=_ler_json):
     if not jogo:
         return {}
     achada = transmissao(jogo, noticias, ler_pagina)
-    if not achada and (guardado or {}).get("id") == jogo["id"]:
+    oficial, cbf_id = transmissao_da_cbf(jogo, guardado, ler_cbf or texto_da_pagina_de_transmissao_cbf, ler)
+    if oficial:                         # a CBF manda; as matérias só trazem a ressalva regional
+        regionais = {c.split(" (")[0] for c in achada.get("canais", []) if " (" in c}
+        achada = {"canais": [f"{c} (algumas regiões)" if c in regionais else c for c in oficial["canais"]],
+                  "veiculos": ["CBF"]}
+        jogo["cbf_id"] = cbf_id
+    elif not achada and (guardado or {}).get("id") == jogo["id"]:
         achada = guardado.get("transmissao", {})
+        if guardado.get("cbf_id"):
+            jogo["cbf_id"] = guardado["cbf_id"]
     jogo["transmissao"] = achada
     return jogo
 
@@ -116,6 +126,79 @@ def texto_da_pagina_de_transmissao(url):
         return texto_de_transmissao(baixar(url, 15)[:2_000_000].decode("utf-8", "replace"))
     except Exception:
         return ""
+
+
+def texto_da_pagina_de_transmissao_cbf(url):
+    try:
+        return texto_de_transmissao(baixar(url, 20)[:600_000].decode("utf-8", "replace"))
+    except Exception:
+        return ""
+
+
+# ---------------------------------------------------------------- fonte oficial: CBF (Brasileirão)
+
+CBF = "https://www.cbf.com.br/futebol-brasileiro/jogos/campeonato-brasileiro/serie-a/2026/x/{}"
+CBF_PRIMEIRO_ID = 831887        # o jogo n da temporada fica perto de 831887 + n (com pequenos saltos)
+CBF_NOMES = {"globo": "TV Globo", "ge tv": "ge tv", "sportv": "SporTV", "premiere": "Premiere",
+             "amazon prime": "Prime Video", "prime video": "Prime Video", "record": "Record",
+             "cazetv": "CazéTV", "caze tv": "CazéTV", "tnt sports": "TNT Sports", "max": "HBO Max"}
+
+
+def rodada_do_jogo(jogo, ler=_ler_json):
+    """Rodada do Brasileirão: posição do jogo entre os do time na competição (sem adiamentos, é a rodada)."""
+    datas = set()
+    for sufixo in ("?fixture=true", ""):
+        for evento in ler(AGENDA.format("bra.1").split("?")[0] + sufixo).get("events", []):
+            datas.add(evento["date"])
+    return sum(1 for d in datas if _horario(d) <= _horario(jogo["data"])) if jogo["data"] in datas else 0
+
+
+def canais_da_cbf(texto, mandante):
+    """Canais do campo 'Jogo: 380 Globo, Premiere Remo X ...' da página do jogo na CBF."""
+    plano = " ".join(texto.split())
+    achado = re.search(rf"Jogo:\s*\d+\s+(.*?)\s+{re.escape(mandante)}\b", plano)
+    if not achado:
+        return []
+    saida = []
+    for parte in re.split(r"\s*(?:,|/)\s*", achado.group(1)):
+        chave = normalizar(parte).strip()
+        if not chave or chave == "youtube":
+            continue
+        nome = CBF_NOMES.get(chave) or (parte.strip() if re.fullmatch(r"[A-Za-zÀ-ÿ0-9+ .\-]{2,30}", parte.strip()) else "")
+        if nome and nome not in saida:
+            saida.append(nome)
+    return saida
+
+
+def transmissao_da_cbf(jogo, guardado=None, ler=texto_da_pagina_de_transmissao_cbf, ler_agenda=_ler_json):
+    """({"canais": [...]}, id da página) pela página oficial do jogo; ({}, 0) se não achar com certeza."""
+    if jogo["campeonato"] != "Brasileirão":
+        return {}, 0
+    nomes = {normalizar(jogo["mandante"]["nome"]), normalizar(jogo["visitante"]["nome"])}
+
+    def confere(i):
+        texto = ler(CBF.format(i))
+        plano = normalizar(" ".join(texto.split()))
+        if all(n in plano for n in nomes) and re.search(r"jogo: \d+", plano):
+            return i, texto
+        return None
+
+    tentativa = (guardado or {}).get("cbf_id", 0) if (guardado or {}).get("id") == jogo["id"] else 0
+    achado = confere(tentativa) if tentativa else None
+    if not achado:
+        try:
+            rodada = rodada_do_jogo(jogo, ler_agenda)
+        except Exception:
+            return {}, 0
+        if not 1 <= rodada <= 38:
+            return {}, 0
+        ids = range(CBF_PRIMEIRO_ID + (rodada - 1) * 10 - 1, CBF_PRIMEIRO_ID + rodada * 10 + 6)
+        with cf.ThreadPoolExecutor(6) as pool:
+            achado = next((r for r in pool.map(confere, ids) if r), None)
+    if not achado:
+        return {}, 0
+    canais = canais_da_cbf(achado[1], jogo["mandante"]["nome"])
+    return ({"canais": canais} if canais else {}), achado[0]
 
 
 def canais_do_texto(texto, adversario=""):
@@ -171,8 +254,7 @@ def transmissao(jogo, noticias, ler):
     votos = Counter(c for canais in por_veiculo.values() for c in canais)
     minimo = 2 if len(por_veiculo) > 1 else 1
     ordem = [nome for nome, _ in CANAIS]
-    # vale o que a maioria dos veículos informa; canal citado por poucos fica de fora
-    escolhidos = sorted((c for c, v in votos.items() if v >= minimo and v * 2 > len(por_veiculo)), key=ordem.index)
+    escolhidos = sorted((c for c, v in votos.items() if v >= minimo), key=ordem.index)
     if not escolhidos:
         return {}
     return {"canais": [rotulos[c] for c in escolhidos],

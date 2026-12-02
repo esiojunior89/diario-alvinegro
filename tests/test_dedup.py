@@ -955,7 +955,7 @@ class ProximoJogo(unittest.TestCase):
                 self.noticia("d", "Corinthians x Grêmio: onde assistir")]
         self.assertEqual(agenda.materias_de_transmissao(jogo, fora), [])
 
-    def test_caso_real_remo_propaganda_frase_curta_e_minoria(self):
+    def test_caso_real_remo_propaganda_e_frase_curta(self):
         """Lance! trouxe 'Clique para assistir no Premiere com Prime Video!'; o ge e a Gazeta têm frases curtas."""
         jogo = {"adversario": "Remo", "data": "2026-12-03T00:30Z"}
         paginas = {
@@ -972,8 +972,9 @@ class ProximoJogo(unittest.TestCase):
                               "regiões) e no Premiere.</p>"}
         noticias = [self.noticia(v) for v in paginas]
         achada = agenda.transmissao(jogo, noticias, lambda url: agenda.texto_de_transmissao(paginas[url[8:].split(".")[0]]))
-        self.assertEqual(achada["canais"], ["Premiere"], "Prime Video era propaganda; a Globo é citada por poucos")
-        self.assertNotIn("meutimao", achada["veiculos"])
+        self.assertEqual(achada["canais"], ["TV Globo (algumas regiões)", "Premiere"], "Prime Video era propaganda")
+        self.assertIn("meutimao", achada["veiculos"])
+        self.assertNotIn("Prime Video", " ".join(achada["canais"]))
 
     def test_globo_aberta_vem_com_a_ressalva_quando_a_maioria_a_cita(self):
         jogo = {"adversario": "Remo", "data": "2026-12-03T00:30Z"}
@@ -986,6 +987,48 @@ class ProximoJogo(unittest.TestCase):
     def test_frase_sobre_outro_jogo_nao_conta(self):
         texto = "Corinthians x Grêmio tem transmissão do Prime Video. Para o Remo, a transmissão é do Premiere."
         self.assertEqual(agenda.canais_do_texto(texto, "Remo"), ["Premiere"])
+
+    def test_cbf_canais_do_campo_oficial_do_jogo(self):
+        casos = {"Jogo: 380 Globo, Premiere Remo X Confira lista de gols Corinthians": ["TV Globo", "Premiere"],
+                 "Jogo: 370 Premiere, Record, YouTube / Cazé TV Chapecoense 3 X 0 Confira": ["Premiere", "Record", "CazéTV"],
+                 "Jogo: 2 Amazon Prime Botafogo 4 X 0 Confira": ["Prime Video"],
+                 "Jogo: 3 GE TV, Globo, Premiere São Paulo 2 X 1 Confira": ["ge tv", "TV Globo", "Premiere"]}
+        mandantes = ["Remo", "Chapecoense", "Botafogo", "São Paulo"]
+        for (texto, esperado), mandante in zip(casos.items(), mandantes):
+            self.assertEqual(agenda.canais_da_cbf(texto, mandante), esperado)
+        self.assertEqual(agenda.canais_da_cbf("Página sem o campo do jogo", "Remo"), [])
+
+    def test_cbf_manda_e_as_materias_dao_a_ressalva_regional(self):
+        jogo = {"id": "1", "data": "2026-12-03T00:30Z", "campeonato": "Brasileirão", "adversario": "Remo",
+                "mandante": {"nome": "Remo"}, "visitante": {"nome": "Corinthians"}}
+        evento = {"id": "1", "date": "2026-12-03T00:30Z", "competitions": [{"competitors": [
+            {"homeAway": "home", "team": {"id": "9", "displayName": "Remo"}},
+            {"homeAway": "away", "team": {"id": "874", "displayName": "Corinthians"}}],
+            "status": {"type": {"state": "pre"}}}]}
+
+        anteriores = [{**evento, "id": f"a{i}", "date": f"2026-{4 + i // 10:02d}-{1 + i % 10:02d}T00:30Z",
+                       "competitions": [{**evento["competitions"][0], "status": {"type": {"state": "post"}}}]}
+                      for i in range(37)]
+
+        def agenda_falsa(url):          # 37 jogos anteriores: o de dezembro é a rodada 38
+            return {"events": [*anteriores, evento]} if "/bra.1/" in url else {"events": []}
+
+        pagina = ("Campeonato Brasileiro | Rodada 38 | Jogo: 380 Globo, Premiere Remo X Corinthians "
+                  "Escala de Árbitros")
+        paginas = {}
+
+        def cbf(url):
+            paginas[url] = pagina if url.endswith("/832270") else ""
+            return paginas[url]
+
+        noticias = [self.noticia(v) for v in ("central", "trivela")]
+        textos = {"central": "Poderão assistir pela TV Globo (em algumas regiões) e no Premiere.",
+                  "trivela": "A Globo transmite, exceto em Santos, e o Premiere também."}
+        achado = agenda.atualizar({}, noticias, agenda._horario("2026-11-30T12:00Z"),
+                                  lambda url: textos[url[8:].split(".")[0]], agenda_falsa, cbf)
+        self.assertEqual(achado["transmissao"]["canais"], ["TV Globo (algumas regiões)", "Premiere"])
+        self.assertEqual((achado["transmissao"]["veiculos"], achado["cbf_id"]), (["CBF"], 832270))
+        self.assertEqual(sum(1 for u in paginas if u.endswith("/832270")), 1)
 
     def test_escolhe_o_proximo_jogo_nao_iniciado_e_guarda_o_conhecido_se_a_fonte_falhar(self):
         def evento(n, data, estado):
@@ -1000,7 +1043,7 @@ class ProximoJogo(unittest.TestCase):
                 return {"events": [evento(1, "2026-11-29T21:30Z", "in"), evento(2, "2026-12-03T00:30Z", "pre")]}
             return {"events": [evento(3, "2027-01-10T20:00Z", "pre")] if "paulista" in url else []}
 
-        jogo = agenda.atualizar({}, [], agora, lambda url: "", ler)
+        jogo = agenda.atualizar({}, [], agora, lambda url: "", ler, lambda url: "")
         self.assertEqual((jogo["id"], jogo["adversario"], jogo["campeonato"]), ("2", "Remo", "Brasileirão"))
 
         def sem_brasileirao(url):
@@ -1008,7 +1051,7 @@ class ProximoJogo(unittest.TestCase):
                 raise OSError("fora do ar")
             return ler(url)
 
-        self.assertEqual(agenda.atualizar(jogo, [], agora, lambda url: "", sem_brasileirao)["id"], "2")
+        self.assertEqual(agenda.atualizar(jogo, [], agora, lambda url: "", sem_brasileirao, lambda url: "")["id"], "2")
 
 
 class ManchetesDeJogo(unittest.TestCase):

@@ -142,7 +142,7 @@ def gerar(usar_ia=False, offline=False, publicacao=False, resumos_ia=False):
     if proximo:
         canais = proximo.get("transmissao", {})
         proximo = {**proximo, "transmissao": {"canais": canais.get("canais", []), "veiculos": [
-            veiculos[v]["nome"] for v in canais.get("veiculos", []) if v in veiculos]}}
+            veiculos[v]["nome"] if v in veiculos else v for v in canais.get("veiculos", [])]}}
         print(f"  próximo jogo: {proximo['mandante']['nome']} x {proximo['visitante']['nome']} em {proximo['data']}; "
               f"transmissão: {', '.join(proximo['transmissao']['canais']) or 'a confirmar'}")
     else:
