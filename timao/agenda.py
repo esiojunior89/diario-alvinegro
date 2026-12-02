@@ -3,12 +3,14 @@
 O jogo (data, estádio, escudos) vem da agenda pública da ESPN, que não informa a transmissão no
 Brasil. Os canais são lidos das matérias de "onde assistir" já coletadas pelo site.
 """
+import html
 import json
 import re
 from collections import Counter
 from datetime import datetime
 
 from .coletor import baixar
+from .facetas import clubes_citados
 from .texto import chave_titulo, normalizar
 
 CORINTHIANS = "874"
@@ -32,6 +34,12 @@ CANAIS = [(nome, re.compile(padrao)) for nome, padrao in (
 FALA_DE_TRANSMISSAO = re.compile(r"transmi|onde assistir|exib|vai passar|televis|na tv\b|pay per view")
 # só interessa a partida COM IMAGENS: placar em tempo real, narração sem imagens e rádio ficam de fora
 SEM_IMAGENS = re.compile(r"sem (as )?imagens|tempo real|minuto a minuto|lance a lance|\bradio\b|meu timao|placar ao vivo")
+# propaganda de assinatura não diz onde o jogo passa ("Clique para assistir no Premiere com Prime Video!")
+PROPAGANDA = re.compile(r"\b(clique|clica|assine|assinatura|assinante|oferta|garanta|cadastr\w+|cupom|desconto|aproveite|"
+                        r"compre|teste gratis|por apenas|por r\$)\b|r\$ ?\d")
+# a Globo só chega a parte do país: o canal aparece com esta ressalva
+REGIONAL = re.compile(r"\b(exceto|algumas regioes|alguns estados|parte do pais|grande parte|determinadas regioes|"
+                      r"regioes)\b")
 OUTRO_TIME = re.compile(r"\b(feminin\w*|brabas|sub ?\d\d|copinha|futsal|basquete|volei|futebol americano)\b|"
                         r"\b(copa|paulist\w+|brasileir\w+|libertadores) f\b")
 
@@ -93,20 +101,42 @@ def atualizar(guardado, noticias, agora, ler_pagina, ler=_ler_json):
     return jogo
 
 
-def canais_do_texto(texto):
+def texto_de_transmissao(pagina):
+    """Texto da matéria sem descartar frases curtas ("A partida terá transmissão do Premiere.")."""
+    pagina = re.sub(r"(?is)<(script|style|noscript|svg|nav|footer|aside|header|form)\b.*?</\1>", " ", pagina)
+    inicio = re.search(r"(?i)<h1\b", pagina)
+    pagina = pagina[inicio.start():] if inicio else pagina
+    pagina = re.sub(r"(?i)</(p|li|h\d|div|tr|section|article)>|<br\s*/?>", "\n", pagina)
+    linhas = (" ".join(html.unescape(re.sub(r"<[^>]+>", " ", linha)).split()) for linha in pagina.split("\n"))
+    return "\n".join(linha for linha in linhas if linha)[:9000]
+
+
+def texto_da_pagina_de_transmissao(url):
+    try:
+        return texto_de_transmissao(baixar(url, 15)[:2_000_000].decode("utf-8", "replace"))
+    except Exception:
+        return ""
+
+
+def canais_do_texto(texto, adversario=""):
     """Canais citados em frases que falam de transmissão (ou na linha logo abaixo de um rótulo)."""
     partes = [p for p in re.split(r"(?<=[.!?])\s+|\n", texto) if p.strip()]
-    achados, rotulo = [], False
+    permitidos = clubes_citados(f"Corinthians x {adversario}") if adversario else frozenset()
+    achados, rotulo = {}, False
     for parte in partes:
         limpa = normalizar(parte)
-        fala = bool(FALA_DE_TRANSMISSAO.search(limpa))
-        if SEM_IMAGENS.search(limpa):
-            rotulo = False
+        fala = bool(FALA_DE_TRANSMISSAO.search(limpa)) or bool(
+            re.search(r"\b(assistir|acompanhar|transmitid[oa])\b", limpa) and any(p.search(parte) for _, p in CANAIS))
+        if SEM_IMAGENS.search(limpa) or PROPAGANDA.search(limpa) or (adversario and clubes_citados(parte) - permitidos and re.search(r"\bx\b|\bcontra\b|\bvs?\b", limpa)):
+            rotulo = False                      # propaganda, tempo real ou confronto com outro clube
             continue
         if fala or rotulo:
-            achados += [nome for nome, padrao in CANAIS if padrao.search(parte) and nome not in achados]
+            for nome, padrao in CANAIS:
+                if padrao.search(parte):
+                    regional = nome == "TV Globo" and bool(REGIONAL.search(limpa))
+                    achados[nome] = achados.get(nome, False) or regional
         rotulo = fala and len(limpa) < 60       # "Onde assistir" sozinho: os canais vêm em seguida
-    return achados
+    return [f"{nome} (algumas regiões)" if regional else nome for nome, regional in achados.items()]
 
 
 def materias_de_transmissao(jogo, noticias):
@@ -124,19 +154,26 @@ def materias_de_transmissao(jogo, noticias):
 
 def transmissao(jogo, noticias, ler):
     """{"canais": [...], "veiculos": [...]}. Com mais de um veículo, só vale canal que dois confirmem."""
-    por_veiculo = {}
-    for n in materias_de_transmissao(jogo, noticias)[:8]:
+    por_veiculo, rotulos = {}, {}
+    for n in materias_de_transmissao(jogo, noticias)[:12]:
         if n.veiculo in por_veiculo:
             continue
-        canais = canais_do_texto(ler(n.url) or "")
+        canais = canais_do_texto(ler(n.url) or "", jogo["adversario"])
         if canais:
-            por_veiculo[n.veiculo] = canais
+            bases = []
+            for c in canais:
+                base = c.split(" (")[0]
+                bases.append(base)
+                rotulos[base] = c if " (" in c else rotulos.get(base, c)
+            por_veiculo[n.veiculo] = bases
     if not por_veiculo:
         return {}
     votos = Counter(c for canais in por_veiculo.values() for c in canais)
     minimo = 2 if len(por_veiculo) > 1 else 1
     ordem = [nome for nome, _ in CANAIS]
-    canais = sorted((c for c, v in votos.items() if v >= minimo), key=ordem.index)
-    if not canais:
+    # vale o que a maioria dos veículos informa; canal citado por poucos fica de fora
+    escolhidos = sorted((c for c, v in votos.items() if v >= minimo and v * 2 > len(por_veiculo)), key=ordem.index)
+    if not escolhidos:
         return {}
-    return {"canais": canais, "veiculos": [v for v, lista in por_veiculo.items() if set(lista) & set(canais)]}
+    return {"canais": [rotulos[c] for c in escolhidos],
+            "veiculos": [v for v, lista in por_veiculo.items() if set(lista) & set(escolhidos)]}

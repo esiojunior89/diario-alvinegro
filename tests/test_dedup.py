@@ -955,6 +955,38 @@ class ProximoJogo(unittest.TestCase):
                 self.noticia("d", "Corinthians x Grêmio: onde assistir")]
         self.assertEqual(agenda.materias_de_transmissao(jogo, fora), [])
 
+    def test_caso_real_remo_propaganda_frase_curta_e_minoria(self):
+        """Lance! trouxe 'Clique para assistir no Premiere com Prime Video!'; o ge e a Gazeta têm frases curtas."""
+        jogo = {"adversario": "Remo", "data": "2026-12-03T00:30Z"}
+        paginas = {
+            "ge": "<h1>Remo x Corinthians</h1><p>Premiere transmite ao vivo</p><p>Onde assistir</p><p>Transmissão: Premiere</p>"
+                  "<p>Tempo real: o ge acompanha os lances (clique aqui).</p>",
+            "gazetaesportiva": "<h1>Remo x Corinthians</h1><p>Onde assistir</p><p>A partida terá transmissão do Premiere.</p>",
+            "lance": "<h1>Remo x Corinthians</h1><p>A partida terá transmissão do Premiere.</p>"
+                     "<p>Clique para assistir no Premiere com Prime Video!</p>",
+            "jovempan": "<h1>Remo x Corinthians</h1><p>O torcedor pode acompanhar a partida por Premiere (pay-per-view) "
+                        "e Globoplay (streaming).</p>",
+            "meutimao": "<h1>Remo x Corinthians</h1><p>A Rede Globo exibirá o confronto gratuitamente em sinal aberto para "
+                        "grande parte do país.</p>",
+            "centraldotimao": "<h1>Remo x Corinthians</h1><p>Poderão assistir exclusivamente pela TV Globo (em algumas "
+                              "regiões) e no Premiere.</p>"}
+        noticias = [self.noticia(v) for v in paginas]
+        achada = agenda.transmissao(jogo, noticias, lambda url: agenda.texto_de_transmissao(paginas[url[8:].split(".")[0]]))
+        self.assertEqual(achada["canais"], ["Premiere"], "Prime Video era propaganda; a Globo é citada por poucos")
+        self.assertNotIn("meutimao", achada["veiculos"])
+
+    def test_globo_aberta_vem_com_a_ressalva_quando_a_maioria_a_cita(self):
+        jogo = {"adversario": "Remo", "data": "2026-12-03T00:30Z"}
+        textos = {"a": "Poderá assistir pela TV Globo (em algumas regiões) e no Premiere.",
+                  "b": "A Globo transmite em sinal aberto, exceto em Santos, e o Premiere também.",
+                  "c": "Transmissão: Premiere."}
+        achada = agenda.transmissao(jogo, [self.noticia(v) for v in textos], lambda url: textos[url[8]])
+        self.assertEqual(achada["canais"], ["TV Globo (algumas regiões)", "Premiere"])
+
+    def test_frase_sobre_outro_jogo_nao_conta(self):
+        texto = "Corinthians x Grêmio tem transmissão do Prime Video. Para o Remo, a transmissão é do Premiere."
+        self.assertEqual(agenda.canais_do_texto(texto, "Remo"), ["Premiere"])
+
     def test_escolhe_o_proximo_jogo_nao_iniciado_e_guarda_o_conhecido_se_a_fonte_falhar(self):
         def evento(n, data, estado):
             times = [{"homeAway": lado, "team": {"id": i, "displayName": nome}}
